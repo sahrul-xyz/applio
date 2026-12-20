@@ -15,17 +15,18 @@ Personal job application management platform (MVP).
 applio/
 ├── docs/
 ├── backend/
-└── frontend/ (belum diinisialisasi)
+└── frontend/
 ```
 
 ## Menjalankan Backend
 
-Prasyarat: Node.js >= 20.
+Prasyarat: Node.js >= 20 dan MySQL (XAMPP) aktif.
 
 ```bash
 cd backend
 cp .env.example .env
 npm install
+npm run db:migrate
 npm run dev
 ```
 
@@ -35,13 +36,33 @@ Server berjalan di `http://localhost:5000`. Cek kesehatan:
 GET http://localhost:5000/api/v1/health
 ```
 
+## Menjalankan Frontend
+
+Prasyarat: backend berjalan di `http://localhost:5000`.
+
+```bash
+cd frontend
+cp .env.example .env
+npm install
+npm run dev
+```
+
+Frontend berjalan di `http://localhost:5173`. Buka lewat `http://localhost:5173` (bukan `127.0.0.1`) agar cookie refresh dan CORS backend cocok.
+
 ## Menjalankan Test
 
-Pastikan MySQL XAMPP aktif dan database `applio_test` sudah dibuat:
+Backend (memerlukan MySQL XAMPP dan database `applio_test`):
 
 ```bash
 cd backend
 npm test
 ```
 
-Test menggunakan Vitest + Supertest dengan database test terpisah (`DB_NAME_TEST`, default `applio_test`).
+Frontend:
+
+```bash
+cd frontend
+npm test
+```
+
+Backend memakai Vitest + Supertest terhadap database test terpisah (`DB_NAME_TEST`, default `applio_test`). Frontend memakai Vitest + Testing Library (`jsdom`).
