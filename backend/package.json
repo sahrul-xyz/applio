@@ -1,0 +1,39 @@
+{
+  "name": "applio-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "db:migrate": "sequelize-cli --config src/config/database.cjs --migrations-path src/migrations db:migrate",
+    "db:migrate:undo": "sequelize-cli --config src/config/database.cjs --migrations-path src/migrations db:migrate:undo",
+    "db:migrate:undo:all": "sequelize-cli --config src/config/database.cjs --migrations-path src/migrations db:migrate:undo:all",
+    "db:migrate:test": "NODE_ENV=test sequelize-cli --config src/config/database.cjs --migrations-path src/migrations db:migrate",
+    "test": "NODE_ENV=test npm run db:migrate:test && NODE_ENV=test vitest run",
+    "test:watch": "NODE_ENV=test vitest"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "mysql2": "^3.27.0",
+    "sequelize": "^6.37.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14",
+    "sequelize-cli": "^6.6.5",
+    "supertest": "^7.3.2",
+    "vitest": "^5.1.2"
+  }
+}
