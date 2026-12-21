@@ -13,6 +13,7 @@ import Spinner from '../../components/ui/Spinner.jsx'
 import EmptyState from '../../components/ui/EmptyState.jsx'
 import InterviewForm from '../../components/interviews/InterviewForm.jsx'
 import CalendarSyncBadge from '../../components/interviews/CalendarSyncBadge.jsx'
+import { SoftReveal, StaggerGroup, StaggerItem } from '../../components/motion/MotionPrimitives.jsx'
 
 export default function Interviews() {
   const [applications, setApplications] = useState([])
@@ -129,17 +130,19 @@ export default function Interviews() {
       )}
 
       {form && (
-        <Card className="mb-6">
-          <h2 className="mb-4 text-xl">
-            {form.mode === 'edit' ? 'Edit Interview' : 'Tambah Interview'}
-          </h2>
-          <InterviewForm
-            applications={applications}
-            initial={form.mode === 'edit' ? form.interview : undefined}
-            onSaved={handleSaved}
-            onCancel={() => setForm(null)}
-          />
-        </Card>
+        <SoftReveal>
+          <Card className="mb-6">
+            <h2 className="mb-4 text-xl">
+              {form.mode === 'edit' ? 'Edit Interview' : 'Tambah Interview'}
+            </h2>
+            <InterviewForm
+              applications={applications}
+              initial={form.mode === 'edit' ? form.interview : undefined}
+              onSaved={handleSaved}
+              onCancel={() => setForm(null)}
+            />
+          </Card>
+        </SoftReveal>
       )}
 
       {message && (
@@ -153,7 +156,7 @@ export default function Interviews() {
         </div>
       )}
 
-      <div className="mb-4 rounded-xl border border-surface bg-canvas p-4 shadow-elevated">
+      <div className="glass-card mb-4 p-4">
         <div className="max-w-md">
           <Select
             label="Filter lamaran"
@@ -188,14 +191,14 @@ export default function Interviews() {
 
       {!loading && items.length > 0 && (
         <div className="space-y-4">
-          <ul className="space-y-3">
+          <StaggerGroup delay={0.04} className="space-y-3">
             {items.map((interview) => {
               const application = applicationMap.get(interview.application_id)
               return (
-                <li key={interview.id}>
+                <StaggerItem key={interview.id}>
                   <Card>
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                      <div className="space-y-1">
+                    <div className="flex flex-col items-start gap-4 sm:flex-row sm:justify-between">
+                      <div className="w-full min-w-0 space-y-1">
                         {application ? (
                           <Link
                             to={`/applications/${application.id}`}
@@ -228,7 +231,7 @@ export default function Interviews() {
                               href={interview.meeting_url}
                               target="_blank"
                               rel="noreferrer noopener"
-                              className="break-all text-primary underline"
+                              className="break-all text-primary underline sm:break-normal"
                             >
                               {interview.meeting_url}
                             </a>
@@ -243,32 +246,37 @@ export default function Interviews() {
                           <CalendarSyncBadge status={interview.calendar_sync_status} />
                         </div>
                       </div>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                         <Link
                           to={`/interviews/${interview.id}`}
-                          className="inline-flex min-h-11 items-center rounded-pill border border-surface px-5 py-2 text-sm font-medium hover:bg-surface/40"
+                          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-pill border border-white/75 bg-white/45 px-5 py-2 text-sm font-semibold text-ink shadow-card transition-[transform,background-color] duration-150 ease-out hover:bg-white/65 active:scale-[0.96] sm:flex-none"
                         >
                           Detail
                         </Link>
                         <Button
                           variant="secondary"
+                          className="flex-1 sm:flex-none"
                           onClick={() => setForm({ mode: 'edit', interview })}
                         >
                           Edit
                         </Button>
-                        <Button variant="danger" onClick={() => handleDelete(interview)}>
+                        <Button
+                          variant="danger"
+                          className="flex-1 sm:flex-none"
+                          onClick={() => handleDelete(interview)}
+                        >
                           Hapus
                         </Button>
                       </div>
                     </div>
                   </Card>
-                </li>
+                </StaggerItem>
               )
             })}
-          </ul>
+          </StaggerGroup>
 
           {meta && meta.totalPages > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-surface bg-canvas p-4 text-sm shadow-elevated">
+            <div className="glass-card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
               <p className="text-muted">
                 Halaman {meta.currentPage} dari {meta.totalPages} · {meta.totalItems} interview
               </p>

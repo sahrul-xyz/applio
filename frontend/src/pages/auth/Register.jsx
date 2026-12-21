@@ -4,6 +4,8 @@ import { useAuth } from '../../contexts/AuthContext.jsx'
 import Button from '../../components/ui/Button.jsx'
 import Input from '../../components/ui/Input.jsx'
 import Alert from '../../components/ui/Alert.jsx'
+import AppBackdrop from '../../components/layout/AppBackdrop.jsx'
+import { StaggerGroup, StaggerItem } from '../../components/motion/MotionPrimitives.jsx'
 
 export default function Register() {
   const { register } = useAuth()
@@ -32,16 +34,17 @@ export default function Register() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10">
-      <div className="w-full max-w-md">
-        <div className="mb-8 text-center">
-          <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary font-display text-2xl font-semibold text-white">
-            A
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-10">
+      <AppBackdrop />
+      <StaggerGroup className="relative z-10 w-full max-w-md">
+        <StaggerItem className="mb-8 text-center">
+          <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/70 bg-white/45 shadow-elevated backdrop-blur">
+            <img src="/logo.png" alt="Applio" className="h-12 w-12 object-contain" />
           </span>
-          <h1 className="text-4xl">Buat Akun Applio</h1>
-          <p className="mt-2 text-sm text-muted">Mulai catat dan pantau lamaran pekerjaanmu.</p>
-        </div>
-        <div className="rounded-xl border border-surface bg-canvas p-6 shadow-elevated">
+          <h1 className="text-3xl font-extrabold text-ink sm:text-4xl">Buat Akun Applio</h1>
+          <p className="mt-2 text-muted">Mulai catat dan pantau lamaran pekerjaanmu.</p>
+        </StaggerItem>
+        <StaggerItem className="glass-card p-6 sm:p-8">
           <form className="space-y-4" onSubmit={handleSubmit} noValidate>
             {error && <Alert variant="error">{error}</Alert>}
             <Input
@@ -77,14 +80,14 @@ export default function Register() {
               Register
             </Button>
           </form>
-          <p className="mt-4 text-center text-sm text-muted">
+          <p className="mt-5 text-center text-sm text-muted">
             Sudah punya akun?{' '}
-            <Link to="/login" className="font-medium text-primary underline">
+            <Link to="/login" className="font-semibold text-primary hover:underline">
               Login
             </Link>
           </p>
-        </div>
-      </div>
+        </StaggerItem>
+      </StaggerGroup>
     </div>
   )
 }

@@ -7,7 +7,7 @@ export default function Textarea({ label, error, id, className = '', rows = 4, .
   return (
     <div className="flex flex-col gap-1.5">
       {label && (
-        <label htmlFor={textareaId} className="text-sm font-medium text-ink">
+        <label htmlFor={textareaId} className="text-sm font-semibold text-ink">
           {label}
         </label>
       )}
@@ -15,11 +15,12 @@ export default function Textarea({ label, error, id, className = '', rows = 4, .
         id={textareaId}
         rows={rows}
         aria-invalid={error ? 'true' : undefined}
-        className={`${fieldClass} ${className}`}
+        aria-describedby={error ? `${textareaId}-error` : undefined}
+        className={`${fieldClass} ${error ? 'border-danger/60' : ''} ${className}`}
         {...props}
       />
       {error && (
-        <p className="text-sm text-primary" role="alert">
+        <p id={`${textareaId}-error`} className="text-sm font-medium text-danger" role="alert">
           {error}
         </p>
       )}

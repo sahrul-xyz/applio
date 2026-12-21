@@ -6,7 +6,7 @@ import { clearRefreshCookie } from "../utils/cookie.js";
 
 export async function updateMe(req, res, next) {
   try {
-    const { name, email } = req.body;
+    const { name, email, about, interests, education, skills } = req.body;
     const conflict = await User.findOne({
       where: { email, id: { [Op.ne]: req.user.id } },
     });
@@ -18,7 +18,13 @@ export async function updateMe(req, res, next) {
       });
     }
 
-    await req.user.update({ name, email });
+    const updates = { name, email };
+    if (about !== undefined) updates.about = about || null;
+    if (interests !== undefined) updates.interests = interests ?? [];
+    if (education !== undefined) updates.education = education;
+    if (skills !== undefined) updates.skills = skills ?? [];
+
+    await req.user.update(updates);
     return sendSuccess(res, {
       status: 200,
       message: "Profile updated successfully",

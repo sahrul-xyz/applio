@@ -198,7 +198,7 @@ export default function ApplicationForm() {
             </Button>
             <Link
               to={isEdit ? `/applications/${id}` : '/applications'}
-              className="inline-flex min-h-11 items-center rounded-pill border border-surface px-5 py-2 text-sm font-medium hover:bg-surface/40"
+              className="inline-flex min-h-11 items-center rounded-pill border border-white/75 bg-white/45 px-5 py-2 text-sm font-semibold text-ink shadow-card hover:bg-white/65"
             >
               Batal
             </Link>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { MagnifyingGlass, Plus, Trash } from '@phosphor-icons/react'
 import { applicationService } from '../../services/application.service.js'
 import { JOB_TYPES, SORT_FIELDS, STATUSES } from '../../constants.js'
@@ -11,12 +11,15 @@ import Badge from '../../components/ui/Badge.jsx'
 import Alert from '../../components/ui/Alert.jsx'
 import Spinner from '../../components/ui/Spinner.jsx'
 import EmptyState from '../../components/ui/EmptyState.jsx'
+import { SoftReveal } from '../../components/motion/MotionPrimitives.jsx'
 import { formatDate } from '../../utils/format.js'
 
 export default function Applications() {
+  const [searchParams] = useSearchParams()
+  const initialSearch = searchParams.get('search') ?? ''
   const [filters, setFilters] = useState({
-    searchInput: '',
-    search: '',
+    searchInput: initialSearch,
+    search: initialSearch,
     status: '',
     job_type: '',
     sortBy: 'created_at',
@@ -51,6 +54,12 @@ export default function Applications() {
       setLoading(false)
     }
   }
+
+  const urlSearch = searchParams.get('search') ?? ''
+
+  useEffect(() => {
+    setFilters((prev) => ({ ...prev, searchInput: urlSearch, search: urlSearch, page: 1 }))
+  }, [urlSearch])
 
   useEffect(() => {
     load()
@@ -87,7 +96,7 @@ export default function Applications() {
         action={
           <Link
             to="/applications/new"
-            className="inline-flex min-h-11 items-center gap-2 rounded-pill bg-primary px-5 py-2 text-sm font-medium text-white hover:opacity-90"
+            className="inline-flex min-h-11 items-center gap-2 rounded-pill bg-primary px-5 py-2 text-sm font-medium text-white transition-[transform,opacity] duration-150 ease-out hover:opacity-90 not-disabled:active:scale-[0.96]"
           >
             <Plus size={18} aria-hidden="true" />
             Tambah Lamaran
@@ -97,7 +106,7 @@ export default function Applications() {
 
       <form
         onSubmit={handleSearch}
-        className="mb-4 grid gap-3 rounded-xl border border-surface bg-canvas p-4 shadow-elevated sm:grid-cols-2 lg:grid-cols-5"
+        className="glass-card mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5"
       >
         <div className="sm:col-span-2 lg:col-span-2">
           <Input
@@ -135,6 +144,7 @@ export default function Applications() {
         <div className="flex items-end gap-2">
           <Select
             label="Urutkan"
+            wrapperClassName="min-w-0 flex-1"
             className="min-w-0"
             value={filters.sortBy}
             onChange={(event) => updateFilter({ sortBy: event.target.value, page: 1 })}
@@ -162,8 +172,48 @@ export default function Applications() {
       )}
 
       {!loading && items.length > 0 && (
-        <div className="rounded-xl border border-surface bg-canvas shadow-elevated">
-          <div className="overflow-x-auto">
+        <SoftReveal className="glass-card overflow-hidden">
+          <ul className="divide-y divide-white/60 md:hidden">
+            {items.map((application) => (
+              <li key={application.id} className="space-y-3 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <Link
+                      to={`/applications/${application.id}`}
+                      className="block font-display text-base font-bold text-primary no-underline"
+                    >
+                      {application.company_name}
+                    </Link>
+                    <p className="mt-0.5 text-sm font-medium text-ink">
+                      {application.job_position}
+                    </p>
+                    <p className="mt-1 text-xs text-muted">
+                      {application.job_type} · {formatDate(application.application_date)}
+                    </p>
+                  </div>
+                  <Badge className="shrink-0">{application.status}</Badge>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Link
+                    to={`/applications/${application.id}/edit`}
+                    className="inline-flex min-h-11 flex-1 items-center justify-center rounded-pill border border-white/75 bg-white/45 px-4 text-sm font-semibold text-ink shadow-card transition-[transform,background-color] duration-150 ease-out hover:bg-white/65 active:scale-[0.96]"
+                  >
+                    Edit
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(application)}
+                    className="inline-flex min-h-11 w-11 shrink-0 items-center justify-center rounded-pill border border-white/75 bg-white/45 text-danger shadow-card transition-[transform,background-color] duration-150 ease-out hover:bg-white/65 enabled:active:scale-[0.96]"
+                    aria-label={`Hapus lamaran ${application.company_name}`}
+                  >
+                    <Trash size={18} aria-hidden="true" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead>
                 <tr className="border-b border-surface text-muted">
@@ -177,11 +227,14 @@ export default function Applications() {
               </thead>
               <tbody>
                 {items.map((application) => (
-                  <tr key={application.id} className="border-b border-surface/70 last:border-0">
+                  <tr
+                    key={application.id}
+                    className="border-b border-surface/70 transition-colors duration-100 ease-out last:border-0 hover:bg-white/25"
+                  >
                     <td className="p-4">
                       <Link
                         to={`/applications/${application.id}`}
-                        className="font-medium text-primary underline"
+                        className="font-medium text-primary no-underline hover:underline"
                       >
                         {application.company_name}
                       </Link>
@@ -196,14 +249,14 @@ export default function Applications() {
                       <div className="flex justify-end gap-2">
                         <Link
                           to={`/applications/${application.id}/edit`}
-                          className="inline-flex min-h-11 items-center rounded-pill border border-surface px-4 text-sm hover:bg-surface/40"
+                          className="inline-flex min-h-11 items-center rounded-pill border border-white/75 bg-white/45 px-4 text-sm font-semibold text-ink shadow-card transition-[transform,background-color] duration-150 ease-out hover:bg-white/65 active:scale-[0.96]"
                         >
                           Edit
                         </Link>
                         <button
                           type="button"
                           onClick={() => handleDelete(application)}
-                          className="inline-flex min-h-11 w-11 items-center justify-center rounded-pill border border-surface hover:bg-surface/40"
+                          className="inline-flex min-h-11 w-11 items-center justify-center rounded-pill border border-white/75 bg-white/45 text-danger shadow-card transition-[transform,background-color] duration-150 ease-out hover:bg-white/65 enabled:active:scale-[0.96]"
                           aria-label={`Hapus lamaran ${application.company_name}`}
                         >
                           <Trash size={18} aria-hidden="true" />
@@ -216,11 +269,11 @@ export default function Applications() {
             </table>
           </div>
           {meta && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-surface p-4 text-sm">
+            <div className="flex flex-col items-stretch justify-between gap-3 border-t border-surface p-4 text-sm sm:flex-row sm:items-center">
               <p className="text-muted">
                 Halaman {meta.currentPage} dari {meta.totalPages || 1} · {meta.totalItems} lamaran
               </p>
-              <div className="flex gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:flex">
                 <Button
                   variant="secondary"
                   disabled={filters.page <= 1}
@@ -238,7 +291,7 @@ export default function Applications() {
               </div>
             </div>
           )}
-        </div>
+        </SoftReveal>
       )}
     </div>
   )

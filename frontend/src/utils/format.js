@@ -19,6 +19,18 @@ export function formatDateTime(value, timeZone) {
   }).format(new Date(value))
 }
 
+export function formatTimeRange(startValue, durationMinutes, timeZone) {
+  if (!startValue) return '—'
+  const start = new Date(startValue)
+  const end = new Date(start.getTime() + (Number(durationMinutes) || 0) * 60000)
+  const formatter = new Intl.DateTimeFormat('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone,
+  })
+  return `${formatter.format(start)} – ${formatter.format(end)}`
+}
+
 export function formatSalary(min, max) {
   if (min == null && max == null) return '—'
   const formatter = new Intl.NumberFormat('id-ID', {

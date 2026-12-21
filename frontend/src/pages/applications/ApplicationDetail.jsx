@@ -223,7 +223,7 @@ export default function ApplicationDetail() {
       <div className="space-y-4">
         <Alert variant="error">{error || 'Lamaran tidak ditemukan.'}</Alert>
         <Link to="/applications" className="text-sm font-medium text-primary underline">
-          Kembali ke Applications
+          Kembali
         </Link>
       </div>
     )
@@ -233,7 +233,7 @@ export default function ApplicationDetail() {
     <div>
       <div className="mb-2">
         <Link to="/applications" className="text-sm font-medium text-primary underline">
-          ← Kembali ke Applications
+          ← Kembali
         </Link>
       </div>
       <PageHeader
@@ -243,7 +243,7 @@ export default function ApplicationDetail() {
           <>
             <Link
               to={`/applications/${id}/edit`}
-              className="inline-flex min-h-11 items-center gap-2 rounded-pill border border-surface px-5 py-2 text-sm font-medium hover:bg-surface/40"
+              className="inline-flex min-h-11 items-center gap-2 rounded-pill border border-white/75 bg-white/45 px-5 py-2 text-sm font-semibold text-ink shadow-card hover:bg-white/65"
             >
               <PencilSimple size={18} aria-hidden="true" />
               Edit
@@ -277,9 +277,9 @@ export default function ApplicationDetail() {
 
             <form
               onSubmit={handleStatusSubmit}
-              className="mb-6 flex flex-wrap items-end gap-3 rounded-lg border border-surface p-4"
+              className="mb-4 flex flex-col gap-2 rounded-lg border border-surface p-3 sm:mb-6 sm:flex-row sm:items-end sm:gap-3 sm:p-4"
             >
-              <div className="min-w-48 flex-1">
+              <div className="w-full min-w-0 sm:flex-1 sm:basis-48">
                 <Select
                   label="Ubah status"
                   value={status}
@@ -296,6 +296,7 @@ export default function ApplicationDetail() {
                 type="submit"
                 loading={updatingStatus}
                 disabled={status === application.status}
+                className="w-full sm:w-auto"
               >
                 Update Status
               </Button>
@@ -370,7 +371,7 @@ export default function ApplicationDetail() {
                 {interviews.map((interview) => (
                   <li key={interview.id} className="rounded-lg border border-surface p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="space-y-1">
+                      <div className="min-w-0 flex-1 space-y-1">
                         <p className="font-medium">
                           {formatDateTime(interview.interview_date, interview.timezone)}
                         </p>
@@ -406,7 +407,7 @@ export default function ApplicationDetail() {
                       <div className="flex flex-wrap gap-2">
                         <Link
                           to={`/interviews/${interview.id}`}
-                          className="inline-flex min-h-11 items-center rounded-pill border border-surface px-5 py-2 text-sm font-medium hover:bg-surface/40"
+                          className="inline-flex min-h-11 items-center rounded-pill border border-white/75 bg-white/45 px-5 py-2 text-sm font-semibold text-ink shadow-card hover:bg-white/65"
                         >
                           Detail
                         </Link>
@@ -480,7 +481,7 @@ export default function ApplicationDetail() {
                           <div className="flex gap-2">
                             <button
                               type="button"
-                              className="min-h-11 rounded-pill px-3 text-sm font-medium text-primary underline"
+                              className="min-h-11 rounded-pill border border-white/60 bg-white/35 px-3 text-sm font-semibold text-primary underline"
                               onClick={() =>
                                 setEditingNote({ id: note.id, content: note.content })
                               }
@@ -489,7 +490,7 @@ export default function ApplicationDetail() {
                             </button>
                             <button
                               type="button"
-                              className="min-h-11 rounded-pill px-3 text-sm font-medium text-primary underline"
+                              className="min-h-11 rounded-pill px-3 text-sm font-medium text-danger underline"
                               onClick={() => handleDeleteNote(note)}
                             >
                               Hapus
@@ -504,7 +505,7 @@ export default function ApplicationDetail() {
             )}
 
             {notesMeta && notesMeta.totalPages > 1 && (
-              <div className="mt-4 flex items-center justify-between gap-3 text-sm">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
                 <p className="text-muted">
                   Halaman {notesMeta.currentPage} dari {notesMeta.totalPages}
                 </p>

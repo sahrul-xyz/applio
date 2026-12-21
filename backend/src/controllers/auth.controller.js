@@ -88,7 +88,16 @@ export async function login(req, res, next) {
       status: 200,
       message: "Login successful",
       data: {
-        user: { id: Number(user.id), name: user.name, email: user.email },
+        user: {
+          id: Number(user.id),
+          name: user.name,
+          email: user.email,
+          about: user.about ?? null,
+          interests: user.interests,
+          education: user.education,
+          skills: user.skills,
+          created_at: user.created_at,
+        },
         accessToken,
       },
     });

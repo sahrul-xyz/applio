@@ -1,26 +1,35 @@
 import { useId } from 'react'
 import { fieldClass } from './Input.jsx'
 
-export default function Select({ label, error, children, id, className = '', ...props }) {
+export default function Select({
+  label,
+  error,
+  children,
+  id,
+  className = '',
+  wrapperClassName = '',
+  ...props
+}) {
   const generatedId = useId()
   const selectId = id || generatedId
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className={`flex min-w-0 flex-col gap-1.5 ${wrapperClassName}`}>
       {label && (
-        <label htmlFor={selectId} className="text-sm font-medium text-ink">
+        <label htmlFor={selectId} className="text-sm font-semibold text-ink">
           {label}
         </label>
       )}
       <select
         id={selectId}
         aria-invalid={error ? 'true' : undefined}
-        className={`${fieldClass} ${className}`}
+        aria-describedby={error ? `${selectId}-error` : undefined}
+        className={`${fieldClass} ${error ? 'border-danger/60' : ''} ${className}`}
         {...props}
       >
         {children}
       </select>
       {error && (
-        <p className="text-sm text-primary" role="alert">
+        <p id={`${selectId}-error`} className="text-sm font-medium text-danger" role="alert">
           {error}
         </p>
       )}
