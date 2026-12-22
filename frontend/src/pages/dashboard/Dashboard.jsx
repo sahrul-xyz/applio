@@ -345,8 +345,44 @@ export default function Dashboard() {
       </StaggerItem>
 
       <StaggerItem>
-        <section className="glass-card p-4 sm:p-6">
-          <h2 className="text-2xl font-extrabold text-ink sm:text-3xl">Distribusi Status Lamaran</h2>
+        <section className="glass-card relative isolate overflow-hidden p-4 sm:p-6">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-20 -top-24 z-0 h-72 w-72 rounded-full bg-white/45 blur-2xl"
+          />
+          <svg
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-0 h-full w-full"
+            viewBox="0 0 1200 220"
+            preserveAspectRatio="none"
+          >
+            <defs>
+              <linearGradient id="distribution-wave-light" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.52" />
+                <stop offset="100%" stopColor="#b6c8ff" stopOpacity="0.12" />
+              </linearGradient>
+              <linearGradient id="distribution-wave-mid" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#8ea8ff" stopOpacity="0.3" />
+                <stop offset="100%" stopColor="#5a7df6" stopOpacity="0.14" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M0 175 C190 105 360 128 545 158 C760 193 965 172 1200 76 L1200 220 L0 220 Z"
+              fill="url(#distribution-wave-light)"
+            />
+            <path
+              d="M310 220 C500 156 670 148 850 177 C1010 203 1120 190 1200 154 L1200 220 Z"
+              fill="url(#distribution-wave-mid)"
+            />
+            <path
+              d="M0 175 C190 105 360 128 545 158 C760 193 965 172 1200 76"
+              fill="none"
+              stroke="rgba(255,255,255,0.45)"
+              strokeWidth="1.5"
+            />
+          </svg>
+          <div className="relative z-10">
+            <h2 className="text-2xl font-extrabold text-ink sm:text-3xl">Distribusi Status Lamaran</h2>
           <div className="mt-4 grid items-center gap-6 2xl:grid-cols-[minmax(0,0.85fr)_1px_minmax(0,1.4fr)] 2xl:gap-8">
             <StatusChart
               total={data.distribution.total}
@@ -373,6 +409,7 @@ export default function Dashboard() {
                   />
                 ))}
             </div>
+          </div>
           </div>
         </section>
       </StaggerItem>
