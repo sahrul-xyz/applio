@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { PencilSimple, Trash } from '@phosphor-icons/react'
+import { ArrowsClockwise, PencilSimple, Trash } from '@phosphor-icons/react'
 import { interviewService } from '../../services/interview.service.js'
 import { applicationService } from '../../services/application.service.js'
+import { calendarService } from '../../services/calendar.service.js'
 import { formatDateTime } from '../../utils/format.js'
 import PageHeader from '../../components/ui/PageHeader.jsx'
 import Card from '../../components/ui/Card.jsx'
@@ -30,6 +31,8 @@ export default function InterviewDetail() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [editing, setEditing] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  const [calendarConnected, setCalendarConnected] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -45,6 +48,14 @@ export default function InterviewDetail() {
           if (active) setApplication(appData.data)
         } catch {
           // Application info is supplementary; the interview still renders without it.
+        }
+        try {
+          const calendarData = await calendarService.status()
+          if (active) {
+            setCalendarConnected(calendarData.data?.connection_status === 'connected')
+          }
+        } catch {
+          // Calendar connection status is supplementary; sync failures still surface on retry.
         }
       } catch (err) {
         if (active) setError(err.message || 'Gagal memuat interview')
@@ -68,6 +79,27 @@ export default function InterviewDetail() {
       navigate('/interviews', { replace: true })
     } catch (err) {
       setError(err.message || 'Gagal menghapus interview')
+    }
+  }
+
+  async function handleSync() {
+    setError('')
+    setMessage('')
+    setSyncing(true)
+    try {
+      const data = await interviewService.syncCalendar(id)
+      setInterview(data.data)
+      setMessage('Sinkronisasi Google Calendar berhasil.')
+    } catch (err) {
+      setError(err.message || 'Gagal menyinkronkan Google Calendar')
+      try {
+        const refreshed = await interviewService.get(id)
+        setInterview(refreshed.data)
+      } catch {
+        // Keep the current interview data when refreshing status also fails.
+      }
+    } finally {
+      setSyncing(false)
     }
   }
 
@@ -137,7 +169,21 @@ export default function InterviewDetail() {
         <Card>
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl">Jadwal</h2>
-            <CalendarSyncBadge status={interview.calendar_sync_status} />
+            <div className="flex flex-wrap items-center gap-2">
+              <CalendarSyncBadge status={interview.calendar_sync_status} />
+              {interview.calendar_sync_status === 'failed' && (
+                <Button variant="secondary" loading={syncing} onClick={handleSync}>
+                  <ArrowsClockwise size={18} aria-hidden="true" />
+                  Sinkronkan Ulang
+                </Button>
+              )}
+              {calendarConnected && interview.calendar_sync_status === 'not_connected' && (
+                <Button variant="secondary" loading={syncing} onClick={handleSync}>
+                  <ArrowsClockwise size={18} aria-hidden="true" />
+                  Sinkronkan ke Calendar
+                </Button>
+              )}
+            </div>
           </div>
           <dl className="grid gap-4 sm:grid-cols-2">
             <DetailRow label="Lamaran">

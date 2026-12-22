@@ -1,7 +1,7 @@
 import { DataTypes } from "sequelize";
 import sequelize from "../config/database.js";
 import initUser from "./user.model.js";
-import initRefreshToken from "./refresh-token.model.js";
+import initAccount from "./account.model.js";
 import initApplication from "./application.model.js";
 import initApplicationStatusHistory from "./status-history.model.js";
 import initInterview from "./interview.model.js";
@@ -10,7 +10,7 @@ import initGoogleCalendarConnection from "./google-calendar-connection.model.js"
 import initOAuthState from "./oauth-state.model.js";
 
 const User = initUser(sequelize, DataTypes);
-const RefreshToken = initRefreshToken(sequelize, DataTypes);
+const Account = initAccount(sequelize, DataTypes);
 const Application = initApplication(sequelize, DataTypes);
 const ApplicationStatusHistory = initApplicationStatusHistory(sequelize, DataTypes);
 const Interview = initInterview(sequelize, DataTypes);
@@ -23,8 +23,8 @@ const cascade = { onDelete: "CASCADE", onUpdate: "CASCADE" };
 User.hasMany(Application, { foreignKey: "user_id", ...cascade });
 Application.belongsTo(User, { foreignKey: "user_id", ...cascade });
 
-User.hasMany(RefreshToken, { foreignKey: "user_id", ...cascade });
-RefreshToken.belongsTo(User, { foreignKey: "user_id", ...cascade });
+User.hasMany(Account, { foreignKey: "user_id", ...cascade });
+Account.belongsTo(User, { foreignKey: "user_id", ...cascade });
 
 User.hasOne(GoogleCalendarConnection, { foreignKey: "user_id", ...cascade });
 GoogleCalendarConnection.belongsTo(User, { foreignKey: "user_id", ...cascade });
@@ -44,7 +44,7 @@ ApplicationStatusHistory.belongsTo(Application, { foreignKey: "application_id", 
 export {
   sequelize,
   User,
-  RefreshToken,
+  Account,
   Application,
   ApplicationStatusHistory,
   Interview,

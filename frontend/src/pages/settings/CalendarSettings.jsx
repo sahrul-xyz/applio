@@ -48,11 +48,7 @@ export default function CalendarSettings() {
       const data = await calendarService.status()
       setConnection(data.data)
     } catch (err) {
-      if (err.status === 404) {
-        setError('Integrasi Google Calendar belum tersedia di backend (Phase 8).')
-      } else {
-        setError(err.message || 'Gagal memuat status Google Calendar')
-      }
+      setError(err.message || 'Gagal memuat status Google Calendar')
     } finally {
       setLoading(false)
     }
@@ -72,11 +68,7 @@ export default function CalendarSettings() {
       if (!url) throw new Error('Authorization URL tidak tersedia')
       window.location.assign(url)
     } catch (err) {
-      if (err.status === 404) {
-        setError('Integrasi Google Calendar belum tersedia di backend (Phase 8).')
-      } else {
-        setError(err.message || 'Gagal memulai koneksi Google Calendar')
-      }
+      setError(err.message || 'Gagal memulai koneksi Google Calendar')
       setConnecting(false)
     }
   }
@@ -97,11 +89,7 @@ export default function CalendarSettings() {
       setMessage('Koneksi Google Calendar berhasil diputuskan.')
       await loadStatus()
     } catch (err) {
-      if (err.status === 404) {
-        setError('Integrasi Google Calendar belum tersedia di backend (Phase 8).')
-      } else {
-        setError(err.message || 'Gagal memutuskan koneksi Google Calendar')
-      }
+      setError(err.message || 'Gagal memutuskan koneksi Google Calendar')
     } finally {
       setDisconnecting(false)
     }

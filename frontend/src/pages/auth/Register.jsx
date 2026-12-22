@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { GoogleLogo } from '@phosphor-icons/react'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import Button from '../../components/ui/Button.jsx'
 import Input from '../../components/ui/Input.jsx'
@@ -8,7 +9,7 @@ import AppBackdrop from '../../components/layout/AppBackdrop.jsx'
 import { StaggerGroup, StaggerItem } from '../../components/motion/MotionPrimitives.jsx'
 
 export default function Register() {
-  const { register } = useAuth()
+  const { register, loginWithGoogle } = useAuth()
   const navigate = useNavigate()
   const [form, setForm] = useState({ name: '', email: '', password: '' })
   const [error, setError] = useState('')
@@ -22,13 +23,24 @@ export default function Register() {
     setLoading(true)
     try {
       await register(form)
-      navigate('/login', { replace: true, state: { registered: true } })
+      navigate('/dashboard', { replace: true })
     } catch (err) {
       setError(err.message || 'Registrasi gagal')
       const mapped = {}
       for (const item of err.errors ?? []) mapped[item.field] = item.message
       setFieldErrors(mapped)
     } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleGoogle() {
+    setError('')
+    setLoading(true)
+    try {
+      await loginWithGoogle()
+    } catch (err) {
+      setError(err.message || 'Gagal masuk dengan Google')
       setLoading(false)
     }
   }
@@ -80,6 +92,21 @@ export default function Register() {
               Register
             </Button>
           </form>
+          <div className="my-4 flex items-center gap-3 text-xs font-medium uppercase tracking-wide text-muted">
+            <span className="h-px flex-1 bg-ink/10" />
+            atau
+            <span className="h-px flex-1 bg-ink/10" />
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            loading={loading}
+            onClick={handleGoogle}
+            className="w-full"
+          >
+            <GoogleLogo size={18} aria-hidden="true" />
+            Lanjutkan dengan Google
+          </Button>
           <p className="mt-5 text-center text-sm text-muted">
             Sudah punya akun?{' '}
             <Link to="/login" className="font-semibold text-primary hover:underline">

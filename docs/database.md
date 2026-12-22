@@ -16,15 +16,17 @@
 - Foreign key selalu memiliki constraint referential integrity; kolom FK di-index.
 - Nominal uang memakai `DECIMAL(12,2)`, bukan `FLOAT`/`DOUBLE`.
 - MVP memakai **hard delete** dengan `ON DELETE CASCADE`.
-- Delapan tabel MVP:
+- Tabel MVP (Better Auth + domain):
   1. `users`
-  2. `refresh_tokens`
-  3. `applications`
-  4. `application_status_history`
-  5. `interviews`
-  6. `notes`
-  7. `google_calendar_connections`
-  8. `oauth_states`
+  2. `accounts`
+  3. `sessions`
+  4. `verifications`
+  5. `applications`
+  6. `application_status_history`
+  7. `interviews`
+  8. `notes`
+  9. `google_calendar_connections`
+  10. `oauth_states`
 
 ---
 
@@ -33,7 +35,8 @@
 ```mermaid
 erDiagram
     USERS ||--o{ APPLICATIONS : owns
-    USERS ||--o{ REFRESH_TOKENS : has
+    USERS ||--o{ ACCOUNTS : has
+    USERS ||--o{ SESSIONS : has
     USERS ||--o| GOOGLE_CALENDAR_CONNECTIONS : connects
     USERS ||--o{ OAUTH_STATES : starts
     APPLICATIONS ||--o{ APPLICATION_STATUS_HISTORY : tracks
@@ -44,18 +47,32 @@ erDiagram
         bigint id PK
         varchar name
         varchar email UK
-        varchar password
+        boolean email_verified
+        text image
         datetime created_at
         datetime updated_at
     }
 
-    REFRESH_TOKENS {
+    ACCOUNTS {
         bigint id PK
         bigint user_id FK
-        varchar token_hash UK
+        varchar provider_id
+        varchar account_id
+        text password
+    }
+
+    SESSIONS {
+        bigint id PK
+        bigint user_id FK
+        varchar token UK
         datetime expires_at
-        datetime revoked_at
-        datetime created_at
+    }
+
+    VERIFICATIONS {
+        bigint id PK
+        varchar identifier
+        text value
+        datetime expires_at
     }
 
     APPLICATIONS {
@@ -137,7 +154,8 @@ erDiagram
 | Relasi | Kardinalitas | Foreign Key | On Delete |
 |---|---|---|---|
 | `users` → `applications` | 1 : N | `applications.user_id` | CASCADE |
-| `users` → `refresh_tokens` | 1 : N | `refresh_tokens.user_id` | CASCADE |
+| `users` → `accounts` | 1 : N | `accounts.user_id` | CASCADE |
+| `users` → `sessions` | 1 : N | `sessions.user_id` | CASCADE |
 | `users` → `google_calendar_connections` | 1 : 0..1 | `google_calendar_connections.user_id` (UNIQUE) | CASCADE |
 | `users` → `oauth_states` | 1 : N | `oauth_states.user_id` | CASCADE |
 | `applications` → `application_status_history` | 1 : N | `application_status_history.application_id` | CASCADE |
@@ -166,29 +184,43 @@ erDiagram
 
 | Column | Type | Null | Default | Constraint / Keterangan |
 |---|---|---|---|---|
-| `id` | BIGINT UNSIGNED | NO | AUTO_INCREMENT | PRIMARY KEY |
+| `id` | BIGINT UNSIGNED | NO | AUTO_INCREMENT | PRIMARY KEY (serial, dipakai Better Auth) |
 | `name` | VARCHAR(100) | NO | – | Nama pengguna |
 | `email` | VARCHAR(150) | NO | – | UNIQUE; disimpan lowercase |
-| `password` | VARCHAR(255) | NO | – | Hash bcrypt; tidak pernah dikirim ke frontend |
+| `email_verified` | BOOLEAN | NO | false | Ditandai true setelah verifikasi; user lama di-set true oleh migrasi Better Auth |
+| `image` | TEXT | YES | NULL | URL avatar dari provider OAuth |
 | `created_at` | DATETIME | NO | CURRENT_TIMESTAMP | UTC |
 | `updated_at` | DATETIME | NO | CURRENT_TIMESTAMP | UTC, ON UPDATE CURRENT_TIMESTAMP |
 
 **Indexes:** `PRIMARY (id)`, `UNIQUE uk_users_email (email)`.
 
-### 4.2 `refresh_tokens`
+Catatan: kolom `users.password` lama sudah dihapus setelah hash bcrypt dipindahkan ke `accounts` (provider `credential`).
+
+### 4.2 `accounts`
 
 | Column | Type | Null | Default | Constraint / Keterangan |
 |---|---|---|---|---|
 | `id` | BIGINT UNSIGNED | NO | AUTO_INCREMENT | PRIMARY KEY |
 | `user_id` | BIGINT UNSIGNED | NO | – | FK → `users.id` ON DELETE CASCADE ON UPDATE CASCADE |
-| `token_hash` | VARCHAR(255) | NO | – | Hash SHA-256 dari JWT refresh token (bukan token asli) |
-| `expires_at` | DATETIME | NO | – | UTC |
-| `revoked_at` | DATETIME | YES | NULL | Diisi saat logout, rotasi, atau ganti password |
+| `provider_id` | VARCHAR(255) | NO | – | `credential` atau `google` |
+| `account_id` | VARCHAR(255) | NO | – | Untuk `credential` = user id; untuk `google` = Google `sub` |
+| `password` | TEXT | YES | NULL | Hash bcrypt untuk provider `credential`; NULL untuk akun Google |
+| `access_token` | TEXT | YES | NULL | Dikosongkan setelah login Google (tidak disimpan permanen) |
+| `refresh_token` | TEXT | YES | NULL | Disalin terenkripsi ke `google_calendar_connections`, lalu dikosongkan |
+| `id_token` | TEXT | YES | NULL | Dikosongkan setelah login |
+| `access_token_expires_at` | DATETIME | YES | NULL | UTC |
+| `refresh_token_expires_at` | DATETIME | YES | NULL | UTC |
+| `scope` | TEXT | YES | NULL | Scope OAuth yang diberikan |
 | `created_at` | DATETIME | NO | CURRENT_TIMESTAMP | UTC |
+| `updated_at` | DATETIME | NO | CURRENT_TIMESTAMP | UTC |
 
-**Indexes:** `PRIMARY (id)`, `UNIQUE uk_refresh_tokens_token_hash (token_hash)`, `INDEX idx_refresh_tokens_user_id (user_id)`.
+**Indexes:** `PRIMARY (id)`, `INDEX idx_accounts_user_id (user_id)`, `UNIQUE uk_accounts_provider_account (provider_id, account_id)`.
 
-Catatan: refresh token berupa JWT bertanda tangan `JWT_REFRESH_SECRET`; token asli hanya ada di cookie HttpOnly. Lookup/validasi memakai JWT signature + kecocokan `token_hash`. Rotasi: token lama `revoked_at`, token baru di-insert.
+### 4.2b `sessions` dan `verifications`
+
+`sessions` menyimpan sesi Better Auth: `id`, `user_id` (FK `users.id` CASCADE), `token` (VARCHAR(255) UNIQUE), `expires_at`, `ip_address`, `user_agent`, `created_at`, `updated_at`. Index: `UNIQUE uk_sessions_token (token)`, `INDEX idx_sessions_user_id (user_id)`. Cookie sesi hanya menyimpan token bertanda tangan; logout/ganti password menghapus baris sesi.
+
+`verifications` dipakai Better Auth untuk token verifikasi sementara: `id`, `identifier`, `value`, `expires_at`, `created_at`, `updated_at`; index `idx_verifications_identifier (identifier)`.
 
 ### 4.3 `applications`
 
@@ -335,7 +367,7 @@ MVP menggunakan **hard delete** dengan `ON DELETE CASCADE`.
 
 | Aksi | Efek database | Efek eksternal |
 |---|---|---|
-| Hapus `users` | Menghapus `refresh_tokens`, `applications` (beserta history, interviews, notes), `google_calendar_connections`, `oauth_states` | Tidak ada endpoint hapus user di MVP |
+| Hapus `users` | Menghapus `accounts`, `sessions`, `applications` (beserta history, interviews, notes), `google_calendar_connections`, `oauth_states` | Tidak ada endpoint hapus user di MVP |
 | Hapus `applications` | Cascade ke `application_status_history`, `interviews`, `notes` | Jika koneksi Google aktif, backend menghapus event Google seluruh interview turunan lebih dulu; gagal (selain not found) → tahan penghapusan (`502`). Jika koneksi tidak aktif, Google API tidak dipanggil dan event lama dibiarkan |
 | Hapus `interviews` | Baris interview terhapus | Sama seperti di atas: event Google dihapus dulu jika koneksi aktif; gagal non-404 → tahan penghapusan (`502`) |
 | Hapus `notes` | Baris note terhapus | – |
@@ -349,11 +381,11 @@ Konsekuensi: riwayat status, interview, dan catatan tidak dapat dipulihkan setel
 
 | Operasi | Isi Transaksi / Urutan |
 |---|---|
-| Register | Insert `users` (hash bcrypt). Email duplikat ditolak `409` (UNIQUE). |
-| Login | Insert `refresh_tokens` (hash JWT, `expires_at`). |
-| Refresh token | Verifikasi JWT + cari by `token_hash` → validasi belum revoked/expired → set `revoked_at` token lama + insert token baru dalam satu transaksi (rotasi). |
-| Logout | Set `revoked_at` token yang cocok dengan cookie (jika ada); hapus cookie. |
-| Ganti password | Update hash password + set `revoked_at` seluruh refresh token pengguna dalam satu transaksi; hapus cookie. |
+| Register email | Better Auth insert `users` + `accounts` (provider `credential`, hash bcrypt). Email duplikat ditolak. |
+| Login email | Better Auth verifikasi bcrypt dan insert `sessions`. |
+| Login Google | Better Auth insert/link `users` + `accounts` (provider `google`); hook menghubungkan Calendar (upsert `google_calendar_connections`) lalu mengosongkan token provider di `accounts`. |
+| Logout | Hapus baris `sessions` untuk session yang aktif; hapus cookie. |
+| Ganti/atur password | Update `accounts.password` (provider `credential`) dan set password via Better Auth; sesi lain dicabut. |
 | Update profile | Update `name`/`email`; email duplikat ditolak `409`. |
 | Create application | Insert `applications` (`status = Wishlist`) + insert `application_status_history` (`old_status = NULL`, `new_status = Wishlist`) dalam satu transaksi. |
 | Update status | Update `applications.status` + insert `application_status_history` dalam satu transaksi; rollback jika salah satu gagal. Status sama → tidak ada insert history. |
@@ -380,13 +412,15 @@ Konsekuensi: riwayat status, interview, dan catatan tidak dapat dipulihkan setel
 Karena foreign key, tabel dibuat dari induk ke anak:
 
 1. `create-users`
-2. `create-refresh-tokens` (FK `users.id`)
+2. `create-refresh-tokens` (dihapus lagi oleh migration drop-legacy-auth)
 3. `create-applications` (FK `users.id`)
 4. `create-application-status-history` (FK `applications.id`)
 5. `create-interviews` (FK `applications.id`)
 6. `create-notes` (FK `applications.id`)
 7. `create-google-calendar-connections` (FK `users.id`, UNIQUE `google_subject`)
 8. `create-oauth-states` (FK `users.id`)
+
+Migrasi Better Auth (`add-better-auth-tables`, lalu `drop-legacy-auth`) menambah `accounts`, `sessions`, `verifications`, memindahkan password ke `accounts`, lalu menghapus `refresh_tokens` dan `users.password`.
 
 Rollback dalam urutan terbalik. Setiap migration memiliki `up` dan `down` eksplisit (indexes, constraints, foreign key). Seeders hanya untuk data development/testing, bukan production.
 
@@ -399,8 +433,11 @@ Rollback dalam urutan terbalik. Setiap migration memiliki `up` dan `down` ekspli
 User.hasMany(Application, { foreignKey: "user_id" });
 Application.belongsTo(User, { foreignKey: "user_id" });
 
-User.hasMany(RefreshToken, { foreignKey: "user_id" });
-RefreshToken.belongsTo(User, { foreignKey: "user_id" });
+User.hasMany(Account, { foreignKey: "user_id" });
+Account.belongsTo(User, { foreignKey: "user_id" });
+
+User.hasMany(Session, { foreignKey: "user_id" });
+Session.belongsTo(User, { foreignKey: "user_id" });
 
 User.hasOne(GoogleCalendarConnection, { foreignKey: "user_id" });
 GoogleCalendarConnection.belongsTo(User, { foreignKey: "user_id" });
@@ -422,7 +459,7 @@ ApplicationStatusHistory.belongsTo(Application, { foreignKey: "application_id" }
 **Catatan implementasi:**
 
 - Definisikan `onDelete: "CASCADE"`, `onUpdate: "CASCADE"` pada asosiasi/migration.
-- Gunakan `underscored: true` (atau nama kolom snake_case eksplisit) dan `timestamps: true` dengan `createdAt: "created_at"`, `updatedAt: "updated_at"`; `application_status_history`, `refresh_tokens`, dan `oauth_states` tidak memiliki `updated_at`.
+- Gunakan `underscored: true` (atau nama kolom snake_case eksplisit) dan `timestamps: true` dengan `createdAt: "created_at"`, `updatedAt: "updated_at"`; `application_status_history` dan `oauth_states` tidak memiliki `updated_at`.
 - Gunakan Sequelize migrations; hindari `sync({ alter: true })` di production.
 
 ---

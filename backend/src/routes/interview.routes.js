@@ -33,5 +33,10 @@ router.delete(
   validateParams(interviewIdSchema),
   interviewController.deleteInterview
 );
+router.post(
+  "/:id/calendar-sync",
+  validateParams(interviewIdSchema),
+  interviewController.syncInterview
+);
 
 export default router;

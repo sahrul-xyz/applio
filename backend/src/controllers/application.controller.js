@@ -2,9 +2,11 @@ import { Op } from "sequelize";
 import {
   Application,
   ApplicationStatusHistory,
+  Interview,
   sequelize,
 } from "../models/index.js";
 import { sendSuccess, sendError } from "../utils/api-response.js";
+import { deleteInterviewCalendarEvents } from "../services/calendar-sync.service.js";
 
 function notFound(res) {
   return sendError(res, {
@@ -147,6 +149,19 @@ export async function deleteApplication(req, res, next) {
   try {
     const application = await findOwnedApplication(req);
     if (!application) return notFound(res);
+
+    const interviews = await Interview.findAll({
+      where: { application_id: application.id },
+    });
+    try {
+      await deleteInterviewCalendarEvents(req.user.id, interviews);
+    } catch {
+      return sendError(res, {
+        status: 502,
+        code: "GOOGLE_CALENDAR_ERROR",
+        message: "Google Calendar request failed. Please try again.",
+      });
+    }
 
     await application.destroy();
     return res.status(204).send();

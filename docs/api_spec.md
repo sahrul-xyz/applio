@@ -2,8 +2,8 @@
 
 **Version:** 1.1
 **Base URL (local):** `http://localhost:5000/api/v1`
-**Architecture:** RESTful API (Node.js + Express.js + Sequelize + MySQL)
-**Authentication:** JWT access token (Bearer) + JWT refresh token (cookie HttpOnly)
+**Architecture:** RESTful API (Node.js + Express.js + Sequelize + MySQL + Better Auth)
+**Authentication:** Better Auth session cookie (email/password + Google OAuth)
 **API Docs:** Swagger UI di `/api/docs`
 **Source:** Diselaraskan dengan `docs/Applio_PRD.md` (v1.1)
 
@@ -21,42 +21,34 @@
 - Nominal uang memakai `DECIMAL(12,2)`.
 - ID resource berupa integer (`BIGINT UNSIGNED`).
 
-### 1.2 Autentikasi
+### 1.2 Autentikasi (Better Auth)
 
-- Endpoint privat memerlukan header:
-
-```http
-Authorization: Bearer <access_token>
-```
-
-- Access token adalah JWT berumur pendek (`JWT_ACCESS_EXPIRES_IN`, default `15m`).
-- Refresh token adalah JWT bertanda tangan `JWT_REFRESH_SECRET` (`JWT_REFRESH_EXPIRES_IN`, default `7d`). Hash SHA-256-nya disimpan di DB; token asli hanya ada di cookie.
-- Cookie refresh:
+- Auth ditangani Better Auth di `basePath = /api/v1/auth` (email/password + Google OAuth). Better Auth menyediakan endpoint `POST /auth/sign-up/email`, `POST /auth/sign-in/email`, `GET /auth/sign-in/social`, `GET /auth/callback/google`, `POST /auth/sign-out`, `GET /auth/get-session`, dan `POST /auth/change-password`.
+- Endpoint privat memakai **session cookie** Better Auth (otomatis dikirim browser dengan `credentials: "include"`). Untuk klien non-browser/test, plugin bearer menerima `Authorization: Bearer <session-token>`.
+- Cookie sesi:
 
 | Atribut | Nilai |
 |---|---|
-| Nama | `refreshToken` |
+| Nama | `better-auth.session_token` (prefix `__Secure-` saat `useSecureCookies`) |
 | `HttpOnly` | Ya (wajib) |
-| `Secure` | Ya di production |
-| `SameSite` | `None` di production (frontend & backend beda site); localhost dapat `none` atau `lax` via `COOKIE_SAME_SITE` |
-| `Path` | `/api/v1/auth` |
+| `Secure` | Ya di production atau saat `COOKIE_SAME_SITE=none` |
+| `SameSite` | `env.cookieSameSite` (`none`/`lax`) |
+| `Path` | `/` |
 
-- **CSRF:** `POST /auth/refresh` dan `POST /auth/logout` wajib menyertakan header `X-Requested-With: XMLHttpRequest` dan header `Origin` yang ada di allowlist CORS. Tanpa itu → `403 Forbidden` (`FORBIDDEN`).
-- CORS mengizinkan origin frontend dengan `credentials: true`.
-- Identitas pengguna selalu diambil dari access token terverifikasi; `user_id` dari body/query tidak pernah dipercaya.
+- Sesi disimpan di tabel `sessions` (bukan JWT). Password hash bcrypt disimpan di `accounts` (provider `credential`); Google account disimpan di `accounts` (provider `google`) dengan token provider dikosongkan setelah disalin terenkripsi ke `google_calendar_connections`.
+- CORS mengizinkan origin frontend dengan `credentials: true`; Better Auth memeriksa `Origin` terhadap `trustedOrigins`.
+- Identitas pengguna diambil dari session Better Auth; `user_id` dari body/query tidak pernah dipercaya.
 - Resource milik pengguna lain dikembalikan `404 Not Found`.
-- Refresh token dirotasi saat refresh berhasil: token lama di-set `revoked_at`, token baru diterbitkan dan hash-nya disimpan.
 
-**Pengecualian JWT (endpoint publik/cookie):**
+**Pengecualian session/Auth (endpoint publik):**
 
 | Endpoint | Autentikasi |
 |---|---|
-| `POST /auth/register`, `POST /auth/login` | Publik |
-| `POST /auth/refresh`, `POST /auth/logout` | Refresh cookie + CSRF check (JWT tidak diperlukan; logout menerima JWT opsional) |
+| `POST /auth/sign-up/email`, `POST /auth/sign-in/email`, `GET /auth/sign-in/social`, `GET /auth/callback/google` | Publik (OAuth state Better Auth) |
 | `GET /integrations/google-calendar/callback` | OAuth `state` single-use |
 | `GET /api/docs` | Publik (dokumentasi) |
 
-Seluruh endpoint lain memerlukan JWT.
+Seluruh endpoint lain memerlukan session Better Auth.
 
 ### 1.3 Standard Response
 
@@ -112,7 +104,7 @@ Seluruh endpoint lain memerlukan JWT.
 | 201 | Created | Resource dibuat |
 | 204 | No Content | Resource dihapus / logout |
 | 400 | Bad Request | Format request/query tidak valid, OAuth state tidak valid |
-| 401 | Unauthorized | Token tidak ada/invalid/kedaluwarsa, kredensial salah, refresh token dicabut |
+| 401 | Unauthorized | Session tidak ada/invalid/kedaluwarsa atau kredensial salah |
 | 403 | Forbidden | Origin/header CSRF tidak valid, aksi tidak diizinkan |
 | 404 | Not Found | Resource tidak ada atau bukan milik pengguna |
 | 409 | Conflict | Email duplikat, Google belum terhubung saat sync manual, `google_subject` sudah terhubung ke pengguna lain |
@@ -210,101 +202,35 @@ Seluruh endpoint lain memerlukan JWT.
 
 | Method | Endpoint | Auth | Deskripsi |
 |---|---|---|---|
-| POST | `/auth/register` | Public | Registrasi pengguna |
-| POST | `/auth/login` | Public | Login, set cookie refresh token |
-| POST | `/auth/refresh` | Refresh cookie + CSRF | Rotasi refresh token + access token baru |
-| POST | `/auth/logout` | Refresh cookie + CSRF (JWT opsional) | Cabut refresh token + hapus cookie |
-| GET | `/auth/me` | JWT | Data pengguna saat ini |
-| PUT | `/users/me` | JWT | Ubah `name` dan `email` |
-| PATCH | `/users/me/password` | JWT | Ganti password |
+| POST | `/auth/sign-up/email` | Public | Registrasi email/password (Better Auth, auto sign-in) |
+| POST | `/auth/sign-in/email` | Public | Login email/password, set session cookie |
+| GET/POST | `/auth/sign-in/social` | Public | Mulai login Google (redirect OAuth) |
+| GET | `/auth/callback/google` | OAuth state | Callback Google: login/buat akun, tautkan email, auto-connect Calendar |
+| POST | `/auth/sign-out` | Session | Logout, hapus session |
+| GET | `/auth/get-session` | Session | Session + user Better Auth |
+| POST | `/auth/change-password` | Session | Ganti password (Better Auth) |
+| GET | `/auth/me` | Session | Data pengguna saat ini + `has_password` |
+| PUT | `/users/me` | Session | Ubah `name`, `email`, dan profil |
+| PATCH | `/users/me/password` | Session | Ganti password (punya password) atau atur password (akun Google) |
 
-### 2.2 POST `/auth/register`
+### 2.2 Better Auth Endpoints
 
-**Request Body:** `name`, `email`, `password` (lihat §1.8).
+Endpoint `/auth/*` (kecuali `GET /auth/me`) ditangani langsung oleh Better Auth di `http://localhost:5000/api/v1/auth`. Kontrak request/response mengikuti Better Auth 1.7 (`{ user, token }` untuk sign-up/sign-in, `{ success: true }` untuk sign-out, error `{ message, code }`).
 
-```json
-{
-  "name": "Sahrul",
-  "email": "user@example.com",
-  "password": "StrongPassword123"
-}
-```
+**Alur Google login:**
 
-**Response `201 Created`**
+1. Frontend memanggil `authClient.signIn.social({ provider: "google", callbackURL: "<frontend>/dashboard", errorCallbackURL: "<frontend>/login?error=google" })`.
+2. Better Auth mengarahkan ke Google dengan scope `openid email https://www.googleapis.com/auth/calendar.events`, `access_type=offline`, `prompt=consent`, redirect URI `${BETTER_AUTH_URL}/api/v1/auth/callback/google`.
+3. Callback:
+   - Belum ada `accounts` Google → buat `users` + `accounts` (provider `google`), lalu simpan refresh token Google terenkripsi (`GOOGLE_TOKEN_ENCRYPTION_KEY`) ke `google_calendar_connections` (`connection_status = connected`); token provider di `accounts` dikosongkan.
+   - Sudah ada Google `sub` → login ke user yang sama; kalender otomatis tersambung lagi (termasuk setelah disconnect manual).
+   - Sudah ada akun email/password dengan email sama → tautkan otomatis ke user tersebut (Google email terverifikasi).
+   - `google_subject` sudah terhubung ke pengguna Applio lain → login tetap sukses, koneksi kalender lama tidak ditimpa.
+   - Error/denied → redirect ke `errorCallbackURL`.
 
-```json
-{
-  "success": true,
-  "message": "Registration successful",
-  "data": {
-    "id": 1,
-    "name": "Sahrul",
-    "email": "user@example.com"
-  }
-}
-```
+### 2.3 GET `/auth/me`
 
-Error: `409 DUPLICATE_EMAIL`, `422 VALIDATION_ERROR`, `429 RATE_LIMITED`.
-
-### 2.3 POST `/auth/login`
-
-**Request Body:** `{ "email": "...", "password": "..." }`
-
-**Response `200 OK`** — set cookie `refreshToken` (lihat §1.2):
-
-```json
-{
-  "success": true,
-  "message": "Login successful",
-  "data": {
-    "user": {
-      "id": 1,
-      "name": "Sahrul",
-      "email": "user@example.com"
-    },
-    "accessToken": "JWT_ACCESS_TOKEN"
-  }
-}
-```
-
-Error: `401 UNAUTHORIZED` (pesan generik untuk email/password salah), `422`, `429`.
-
-### 2.4 POST `/auth/refresh`
-
-**Auth:** cookie `refreshToken` + header `Origin` valid + `X-Requested-With: XMLHttpRequest`.
-
-**Perilaku:**
-
-1. Verifikasi tanda tangan & masa berlaku JWT refresh token, lalu cocokkan hash-nya dengan baris di `refresh_tokens`.
-2. Tolak `401 UNAUTHORIZED` jika tidak ditemukan, `revoked_at` tidak null, atau `expires_at` lewat.
-3. Rotasi dalam transaksi: set `revoked_at = NOW()` token lama, insert token baru (hash, `expires_at`), set cookie baru.
-4. Terbitkan access token baru.
-
-**Response `200 OK`**
-
-```json
-{
-  "success": true,
-  "message": "Token refreshed successfully",
-  "data": {
-    "accessToken": "JWT_ACCESS_TOKEN"
-  }
-}
-```
-
-Error: `401 UNAUTHORIZED`, `403 FORBIDDEN` (header CSRF tidak ada/Origin tidak allowlist).
-
-### 2.5 POST `/auth/logout`
-
-**Auth:** cookie `refreshToken` + header `Origin` valid + `X-Requested-With: XMLHttpRequest`. JWT opsional (tetap berfungsi saat access token expired).
-
-**Perilaku:** Jika cookie ada dan token ditemukan, set `revoked_at = NOW()`. Selalu hapus cookie `refreshToken`.
-
-**Response `204 No Content`**
-
-Error: `403 FORBIDDEN` bila header CSRF/Origin invalid.
-
-### 2.6 GET `/auth/me`
+**Auth:** Session (cookie atau Bearer session token).
 
 **Response `200 OK`**
 
@@ -316,15 +242,22 @@ Error: `403 FORBIDDEN` bila header CSRF/Origin invalid.
     "id": 1,
     "name": "Sahrul",
     "email": "user@example.com",
+    "about": null,
+    "interests": [],
+    "education": null,
+    "skills": [],
+    "has_password": true,
     "created_at": "2026-12-01T08:00:00.000Z",
     "updated_at": "2026-12-01T08:00:00.000Z"
   }
 }
 ```
 
-### 2.7 PUT `/users/me`
+`has_password` bernilai `false` untuk akun yang dibuat lewat Google sebelum mengatur password.
 
-**Auth:** JWT. Full update: `name` dan `email` keduanya wajib.
+### 2.4 PUT `/users/me`
+
+**Auth:** Session. Full update: `name` dan `email` keduanya wajib; field profil (`about`, `interests`, `education`, `skills`) opsional.
 
 ```json
 {
@@ -333,13 +266,13 @@ Error: `403 FORBIDDEN` bila header CSRF/Origin invalid.
 }
 ```
 
-**Response `200 OK`** — data user terbaru (`id`, `name`, `email`, `created_at`, `updated_at`).
+**Response `200 OK`** — data user terbaru. Error: `409 DUPLICATE_EMAIL`, `422 VALIDATION_ERROR`.
 
-Error: `404 NOT_FOUND` (user tidak ada), `409 DUPLICATE_EMAIL`, `422 VALIDATION_ERROR`.
+### 2.5 PATCH `/users/me/password`
 
-### 2.8 PATCH `/users/me/password`
+**Auth:** Session.
 
-**Auth:** JWT.
+**Akun dengan password (credential):**
 
 ```json
 {
@@ -348,7 +281,7 @@ Error: `404 NOT_FOUND` (user tidak ada), `409 DUPLICATE_EMAIL`, `422 VALIDATION_
 }
 ```
 
-**Perilaku:** Verifikasi `current_password` dengan bcrypt (salah → `401 UNAUTHORIZED` atau `422`). Hash `new_password`, simpan, lalu dalam transaksi set `revoked_at = NOW()` untuk **seluruh** refresh token pengguna dan hapus refresh cookie. Pengguna harus login ulang.
+**Akun Google tanpa password:** kirim hanya `{ "new_password": "NewStrongPassword456" }` untuk mengatur password pertama kali. Setelah berhasil, pengguna bisa login lewat email/password maupun Google. Frontend melakukan logout setelah perubahan.
 
 **Response `200 OK`**
 
@@ -359,13 +292,13 @@ Error: `404 NOT_FOUND` (user tidak ada), `409 DUPLICATE_EMAIL`, `422 VALIDATION_
 }
 ```
 
-Error: `401 UNAUTHORIZED` (current password salah), `422 VALIDATION_ERROR`.
+Error: `401 UNAUTHORIZED` (current password salah), `422 VALIDATION_ERROR` (termasuk password baru sama dengan password saat ini).
 
 ---
 
 ## 3. Applications
 
-Semua endpoint memerlukan JWT dan hanya mengakses lamaran milik pengguna.
+Semua endpoint memerlukan session dan hanya mengakses lamaran milik pengguna.
 
 ### 3.1 Resource `Application`
 
@@ -555,11 +488,11 @@ Status history tidak punya endpoint tulis. Error: `404 NOT_FOUND`.
 
 | Method | Endpoint | Auth | Deskripsi |
 |---|---|---|---|
-| GET | `/applications/:id/notes` | JWT (pemilik lamaran) | List catatan, paginated (`page`, `limit` 1–100; default 1/10), urut `created_at DESC` |
-| POST | `/applications/:id/notes` | JWT (pemilik lamaran) | Buat catatan |
-| GET | `/notes/:id` | JWT (pemilik lamaran induk) | Detail catatan |
-| PUT | `/notes/:id` | JWT (pemilik lamaran induk) | Full update (`content` wajib) |
-| DELETE | `/notes/:id` | JWT (pemilik lamaran induk) | Hapus catatan (`204`) |
+| GET | `/applications/:id/notes` | Session (pemilik lamaran) | List catatan, paginated (`page`, `limit` 1–100; default 1/10), urut `created_at DESC` |
+| POST | `/applications/:id/notes` | Session (pemilik lamaran) | Buat catatan |
+| GET | `/notes/:id` | Session (pemilik lamaran induk) | Detail catatan |
+| PUT | `/notes/:id` | Session (pemilik lamaran induk) | Full update (`content` wajib) |
+| DELETE | `/notes/:id` | Session (pemilik lamaran induk) | Hapus catatan (`204`) |
 
 **Create request:** `{ "content": "HR: Budi, interview via Google Meet." }`
 
@@ -585,7 +518,7 @@ Error: `404 NOT_FOUND` (resource/lamaran induk bukan milik pengguna), `422 VALID
 
 ## 5. Interviews
 
-Semua endpoint memerlukan JWT.
+Semua endpoint memerlukan session.
 
 ### 5.1 Resource `Interview`
 
@@ -713,10 +646,10 @@ Error: `404 NOT_FOUND`, `409 GOOGLE_NOT_CONNECTED`, `502 GOOGLE_CALENDAR_ERROR`.
 
 | Method | Endpoint | Auth | Deskripsi |
 |---|---|---|---|
-| GET | `/integrations/google-calendar/status` | JWT | Status koneksi |
-| GET | `/integrations/google-calendar/connect` | JWT | Memulai OAuth, mengembalikan `authorization_url` |
+| GET | `/integrations/google-calendar/status` | Session | Status koneksi |
+| GET | `/integrations/google-calendar/connect` | Session | Memulai OAuth, mengembalikan `authorization_url` |
 | GET | `/integrations/google-calendar/callback` | OAuth `state` single-use | Callback OAuth dari Google |
-| DELETE | `/integrations/google-calendar/disconnect` | JWT | Putuskan koneksi & hapus kredensial lokal |
+| DELETE | `/integrations/google-calendar/disconnect` | Session | Putuskan koneksi & hapus kredensial lokal |
 
 ### 6.2 GET `/integrations/google-calendar/status`
 
@@ -754,7 +687,7 @@ Error: `404 NOT_FOUND`, `409 GOOGLE_NOT_CONNECTED`, `502 GOOGLE_CALENDAR_ERROR`.
 
 ### 6.3 GET `/integrations/google-calendar/connect`
 
-**Auth:** JWT
+**Auth:** Session
 
 **Perilaku:**
 
@@ -776,7 +709,7 @@ Frontend melakukan navigasi top-level ke `authorization_url` (endpoint tidak mel
 
 ### 6.4 GET `/integrations/google-calendar/callback`
 
-**Auth:** validasi `state` (publik, tanpa JWT). Query dari Google: `code`, `state`, `error` (opsional).
+**Auth:** validasi `state` (publik, tanpa session). Query dari Google: `code`, `state`, `error` (opsional).
 
 **Perilaku:**
 
@@ -790,11 +723,11 @@ Frontend melakukan navigasi top-level ke `authorization_url` (endpoint tidak mel
    - Jika belum ada → insert `google_calendar_connections` (`connection_status = connected`).
 6. Redirect `302` ke `${CLIENT_URL}/settings/calendar?status=success` (atau `?status=error` bila penukaran gagal). Token Google tidak pernah dikirim ke frontend/dicatat di log.
 
-Catatan: jika Google tidak mengembalikan refresh token (mis. consent sebelumnya tanpa `prompt=consent`), perlakukan sebagai error dan minta pengguna menghubungkan ulang.
+Catatan: jika Google tidak mengembalikan refresh token (mis. consent sebelumnya tanpa `prompt=consent`), perlakukan sebagai error dan minta pengguna menghubungkan ulang. Login Google lewat Better Auth memakai `prompt=consent` sehingga refresh token baru juga otomatis memperbarui koneksi ini.
 
 ### 6.5 DELETE `/integrations/google-calendar/disconnect`
 
-**Auth:** JWT
+**Auth:** Session
 
 **Perilaku:** Coba revoke refresh token ke Google (kegagalan revoke remote tidak menggagalkan disconnect), lalu hapus baris `google_calendar_connections` milik pengguna. Event Google yang sudah dibuat tidak dihapus otomatis; interview yang sudah ada tidak diubah. Setelah disconnect, interview dengan `google_event_id` lama tidak akan menghapus event remote saat dihapus (koneksi tidak aktif).
 
@@ -804,7 +737,7 @@ Catatan: jika Google tidak mengembalikan refresh token (mis. consent sebelumnya 
 
 ## 7. Dashboard
 
-Semua endpoint memerlukan JWT dan dihitung dari data milik pengguna.
+Semua endpoint memerlukan session dan dihitung dari data milik pengguna.
 
 ### 7.1 GET `/dashboard/summary`
 
@@ -893,8 +826,8 @@ Tabel "Recent applications" memakai `GET /applications?sortBy=created_at&sortOrd
 |---|---|---|---|
 | Header `Authorization` tidak ada/format salah | 401 | `UNAUTHORIZED` | Authentication required |
 | Access token invalid/kedaluwarsa | 401 | `UNAUTHORIZED` | Invalid or expired token |
-| Refresh token tidak ada/dicabut/kedaluwarsa | 401 | `UNAUTHORIZED` | Invalid or expired refresh token |
-| Header CSRF/Origin tidak valid pada refresh/logout | 403 | `FORBIDDEN` | Invalid request origin |
+| Session tidak ada/dicabut/kedaluwarsa | 401 | `UNAUTHORIZED` | Unauthorized |
+| Origin tidak valid ke endpoint Better Auth | 403 | `FORBIDDEN` | Invalid origin |
 | Resource tidak ada atau milik pengguna lain | 404 | `NOT_FOUND` | Resource not found |
 | Validasi Zod gagal | 422 | `VALIDATION_ERROR` | Validation failed (+ `errors`) |
 | Email sudah terdaftar | 409 | `DUPLICATE_EMAIL` | Email already registered |
@@ -910,36 +843,39 @@ Tabel "Recent applications" memakai `GET /applications?sortBy=created_at&sortOrd
 
 | # | Method | Endpoint | Auth |
 |---|---|---|---|
-| 1 | POST | `/auth/register` | Public |
-| 2 | POST | `/auth/login` | Public |
-| 3 | POST | `/auth/refresh` | Refresh cookie + CSRF |
-| 4 | POST | `/auth/logout` | Refresh cookie + CSRF (JWT opsional) |
-| 5 | GET | `/auth/me` | JWT |
-| 6 | PUT | `/users/me` | JWT |
-| 7 | PATCH | `/users/me/password` | JWT |
-| 8 | GET | `/applications` | JWT |
-| 9 | GET | `/applications/:id` | JWT |
-| 10 | POST | `/applications` | JWT |
-| 11 | PUT | `/applications/:id` | JWT |
-| 12 | DELETE | `/applications/:id` | JWT |
-| 13 | PATCH | `/applications/:id/status` | JWT |
-| 14 | GET | `/applications/:id/history` | JWT |
-| 15 | GET | `/applications/:id/notes` | JWT |
-| 16 | POST | `/applications/:id/notes` | JWT |
-| 17 | GET | `/notes/:id` | JWT |
-| 18 | PUT | `/notes/:id` | JWT |
-| 19 | DELETE | `/notes/:id` | JWT |
-| 20 | GET | `/interviews` | JWT |
-| 21 | GET | `/interviews/:id` | JWT |
-| 22 | POST | `/interviews` | JWT |
-| 23 | PUT | `/interviews/:id` | JWT |
-| 24 | DELETE | `/interviews/:id` | JWT |
-| 25 | POST | `/interviews/:id/calendar-sync` | JWT |
-| 26 | GET | `/integrations/google-calendar/status` | JWT |
-| 27 | GET | `/integrations/google-calendar/connect` | JWT |
-| 28 | GET | `/integrations/google-calendar/callback` | OAuth `state` |
-| 29 | DELETE | `/integrations/google-calendar/disconnect` | JWT |
-| 30 | GET | `/dashboard/summary` | JWT |
-| 31 | GET | `/dashboard/status-distribution` | JWT |
-| 32 | GET | `/dashboard/upcoming-interviews` | JWT |
-| 33 | GET | `/api/docs` | Public (Swagger UI) |
+| 1 | POST | `/auth/sign-up/email` | Public |
+| 2 | POST | `/auth/sign-in/email` | Public |
+| 3 | GET | `/auth/sign-in/social` | Public |
+| 4 | GET | `/auth/callback/google` | OAuth state |
+| 5 | POST | `/auth/sign-out` | Session |
+| 6 | GET | `/auth/me` | Session |
+| 7 | PUT | `/users/me` | Session |
+| 8 | PATCH | `/users/me/password` | Session |
+| 9 | GET | `/applications` | Session |
+| 10 | GET | `/applications/:id` | Session |
+| 11 | POST | `/applications` | Session |
+| 12 | PUT | `/applications/:id` | Session |
+| 13 | DELETE | `/applications/:id` | Session |
+| 14 | PATCH | `/applications/:id/status` | Session |
+| 15 | GET | `/applications/:id/history` | Session |
+| 16 | GET | `/applications/:id/notes` | Session |
+| 17 | POST | `/applications/:id/notes` | Session |
+| 18 | GET | `/notes/:id` | Session |
+| 19 | PUT | `/notes/:id` | Session |
+| 20 | DELETE | `/notes/:id` | Session |
+| 21 | GET | `/interviews` | Session |
+| 22 | GET | `/interviews/:id` | Session |
+| 23 | POST | `/interviews` | Session |
+| 24 | PUT | `/interviews/:id` | Session |
+| 25 | DELETE | `/interviews/:id` | Session |
+| 26 | POST | `/interviews/:id/calendar-sync` | Session |
+| 27 | GET | `/integrations/google-calendar/status` | Session |
+| 28 | GET | `/integrations/google-calendar/connect` | Session |
+| 29 | GET | `/integrations/google-calendar/callback` | OAuth `state` |
+| 30 | DELETE | `/integrations/google-calendar/disconnect` | Session |
+| 31 | GET | `/dashboard/summary` | Session |
+| 32 | GET | `/dashboard/status-distribution` | Session |
+| 33 | GET | `/dashboard/upcoming-interviews` | Session |
+| 34 | GET | `/auth/get-session` | Session |
+| 35 | POST | `/auth/change-password` | Session |
+| 36 | GET | `/api/docs` | Public (Swagger UI) |

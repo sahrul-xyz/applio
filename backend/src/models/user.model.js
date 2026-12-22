@@ -15,7 +15,8 @@ export default function initUser(sequelize, DataTypes) {
       id: { type: DataTypes.BIGINT.UNSIGNED, primaryKey: true, autoIncrement: true },
       name: { type: DataTypes.STRING(100), allowNull: false },
       email: { type: DataTypes.STRING(150), allowNull: false, unique: true },
-      password: { type: DataTypes.STRING(255), allowNull: false },
+      email_verified: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      image: { type: DataTypes.TEXT, allowNull: true },
       about: { type: DataTypes.TEXT, allowNull: true },
       interests: {
         type: DataTypes.TEXT,

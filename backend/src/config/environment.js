@@ -10,8 +10,13 @@ export const env = {
   nodeEnv: process.env.NODE_ENV || "development",
   clientUrl: process.env.CLIENT_URL || "http://localhost:5173",
   cookieSameSite: process.env.COOKIE_SAME_SITE || "none",
-  jwtAccessSecret: process.env.JWT_ACCESS_SECRET || "dev_access_secret",
-  jwtRefreshSecret: process.env.JWT_REFRESH_SECRET || "dev_refresh_secret",
-  jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || "15m",
-  jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || "7d",
+  googleClientId: process.env.GOOGLE_CLIENT_ID || "",
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
+  googleRedirectUri:
+    process.env.GOOGLE_REDIRECT_URI ||
+    "http://localhost:5000/api/v1/integrations/google-calendar/callback",
+  googleTokenEncryptionKey:
+    process.env.GOOGLE_TOKEN_ENCRYPTION_KEY || "dev_google_token_encryption_key",
+  betterAuthSecret: process.env.BETTER_AUTH_SECRET || "dev_better_auth_secret",
+  betterAuthUrl: process.env.BETTER_AUTH_URL || "http://localhost:5000",
 };

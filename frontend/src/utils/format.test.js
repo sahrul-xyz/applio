@@ -3,6 +3,7 @@ import {
   browserTimezone,
   formatDateTime,
   formatSalary,
+  formatTimeRange,
   localInputToIso,
   toDateTimeLocal,
 } from './format.js'
@@ -43,5 +44,10 @@ describe('interview date helpers', () => {
     const text = formatDateTime('2026-12-05T02:00:00.000Z', 'Asia/Jakarta')
     expect(text).toContain('2026')
     expect(text).toContain('09')
+  })
+
+  it('formats an interview time range in the requested timezone', () => {
+    const text = formatTimeRange('2026-12-05T02:00:00.000Z', 60, 'Asia/Jakarta')
+    expect(text).toBe('09.00 – 10.00')
   })
 })

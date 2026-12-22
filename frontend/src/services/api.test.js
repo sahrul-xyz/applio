@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { API_URL, apiRequest, setAccessToken } from './api.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { API_URL, apiRequest } from './api.js'
 
 function jsonResponse(status, body) {
   return {
@@ -10,16 +10,11 @@ function jsonResponse(status, body) {
 }
 
 describe('apiRequest', () => {
-  beforeEach(() => {
-    setAccessToken(null)
-  })
-
   afterEach(() => {
     vi.restoreAllMocks()
   })
 
-  it('sends cookie credentials, CSRF header, and bearer token', async () => {
-    setAccessToken('access-1')
+  it('sends cookie credentials and CSRF header without an Authorization header', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(jsonResponse(200, { success: true, data: { id: 1 } }))
@@ -31,29 +26,16 @@ describe('apiRequest', () => {
     expect(url).toBe(`${API_URL}/applications`)
     expect(options.credentials).toBe('include')
     expect(options.headers['X-Requested-With']).toBe('XMLHttpRequest')
-    expect(options.headers.Authorization).toBe('Bearer access-1')
+    expect(options.headers.Authorization).toBeUndefined()
   })
 
-  it('refreshes the access token once and retries after a 401', async () => {
-    setAccessToken('expired')
+  it('does not retry or refresh after a 401', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(jsonResponse(401, { success: false, message: 'Expired' }))
-      .mockResolvedValueOnce(
-        jsonResponse(200, { success: true, data: { accessToken: 'fresh' } }),
-      )
-      .mockResolvedValueOnce(jsonResponse(200, { success: true, data: { id: 1 } }))
+      .mockResolvedValue(jsonResponse(401, { success: false, message: 'Unauthorized' }))
 
-    const result = await apiRequest('/auth/me')
-
-    expect(result.data).toEqual({ id: 1 })
-    expect(fetchMock).toHaveBeenCalledTimes(3)
-    const [refreshUrl, refreshOptions] = fetchMock.mock.calls[1]
-    expect(refreshUrl).toBe(`${API_URL}/auth/refresh`)
-    expect(refreshOptions).toMatchObject({ method: 'POST', credentials: 'include' })
-    expect(refreshOptions.headers['X-Requested-With']).toBe('XMLHttpRequest')
-    const [, retryOptions] = fetchMock.mock.calls[2]
-    expect(retryOptions.headers.Authorization).toBe('Bearer fresh')
+    await expect(apiRequest('/auth/me')).rejects.toMatchObject({ status: 401 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('throws a structured error for failed requests', async () => {

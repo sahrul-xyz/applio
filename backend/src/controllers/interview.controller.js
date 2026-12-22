@@ -1,5 +1,19 @@
 import { Application, Interview } from "../models/index.js";
 import { sendSuccess, sendError } from "../utils/api-response.js";
+import {
+  deleteInterviewCalendarEvents,
+  findGoogleConnection,
+  isConnectionActive,
+  syncInterviewCalendar,
+} from "../services/calendar-sync.service.js";
+
+function calendarError(res) {
+  return sendError(res, {
+    status: 502,
+    code: "GOOGLE_CALENDAR_ERROR",
+    message: "Google Calendar request failed. Please try again.",
+  });
+}
 
 function notFound(res, message = "Interview not found") {
   return sendError(res, { status: 404, code: "NOT_FOUND", message });
@@ -96,8 +110,13 @@ export async function createInterview(req, res, next) {
       location: req.body.location ?? null,
       meeting_url: req.body.meeting_url ?? null,
       notes: req.body.notes ?? null,
+      google_event_id: null,
       calendar_sync_status: "not_connected",
+      last_calendar_sync_at: null,
+      calendar_sync_error: null,
     });
+
+    await syncInterviewCalendar(interview, application);
 
     return sendSuccess(res, {
       status: 201,
@@ -138,6 +157,11 @@ export async function updateInterview(req, res, next) {
       notes: req.body.notes ?? null,
     });
 
+    const application = await Application.findOne({
+      where: { id: interview.application_id, user_id: req.user.id },
+    });
+    await syncInterviewCalendar(interview, application);
+
     return sendSuccess(res, {
       status: 200,
       message: "Interview updated successfully",
@@ -153,8 +177,45 @@ export async function deleteInterview(req, res, next) {
     const interview = await findOwnedInterview(req);
     if (!interview) return notFound(res);
 
+    try {
+      await deleteInterviewCalendarEvents(req.user.id, [interview]);
+    } catch {
+      return calendarError(res);
+    }
+
     await interview.destroy();
     return res.status(204).send();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function syncInterview(req, res, next) {
+  try {
+    const interview = await findOwnedInterview(req);
+    if (!interview) return notFound(res);
+
+    const connection = await findGoogleConnection(req.user.id);
+    if (!isConnectionActive(connection)) {
+      return sendError(res, {
+        status: 409,
+        code: "GOOGLE_NOT_CONNECTED",
+        message: "Google Calendar is not connected",
+      });
+    }
+
+    const application = await Application.findOne({
+      where: { id: interview.application_id, user_id: req.user.id },
+    });
+    await syncInterviewCalendar(interview, application);
+
+    if (interview.calendar_sync_status === "failed") return calendarError(res);
+
+    return sendSuccess(res, {
+      status: 200,
+      message: "Interview synced successfully",
+      data: interview,
+    });
   } catch (error) {
     return next(error);
   }

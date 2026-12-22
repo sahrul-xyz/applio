@@ -9,15 +9,20 @@ export const CSRF_HEADERS = {
   "X-Requested-With": "XMLHttpRequest",
 };
 
-export function extractRefreshCookie(res) {
+export function extractSessionCookie(res) {
   const cookies = res.headers["set-cookie"] ?? [];
-  const cookie = cookies.find((value) => value.startsWith("refreshToken="));
-  return cookie?.match(/^refreshToken=([^;]+)/)?.[1] ?? null;
+  const raw = cookies.find((value) => value.includes("session_token="));
+  if (!raw) return null;
+  const match = raw.match(/^([^=]+)=([^;]+)/);
+  if (!match) return null;
+  return { name: match[1], value: match[2] };
 }
 
 export async function resetDatabase() {
   const tables = [
-    "refresh_tokens",
+    "verifications",
+    "sessions",
+    "accounts",
     "application_status_history",
     "interviews",
     "notes",
@@ -41,21 +46,23 @@ export async function createUserAndLogin(overrides = {}) {
   const password = overrides.password ?? "StrongPassword123";
 
   await request(app)
-    .post("/api/v1/auth/register")
+    .post("/api/v1/auth/sign-up/email")
+    .set(CSRF_HEADERS)
     .send({ name: overrides.name ?? "Test User", email, password })
-    .expect(201);
+    .expect(200);
 
   const login = await request(app)
-    .post("/api/v1/auth/login")
+    .post("/api/v1/auth/sign-in/email")
+    .set(CSRF_HEADERS)
     .send({ email, password })
     .expect(200);
 
+  const cookie = extractSessionCookie(login);
   return {
     email,
     password,
-    userId: login.body.data.user.id,
-    token: login.body.data.accessToken,
-    refreshToken: extractRefreshCookie(login),
+    userId: Number(login.body.user.id),
+    token: cookie?.value,
   };
 }
 

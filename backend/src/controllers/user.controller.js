@@ -1,8 +1,8 @@
+import { fromNodeHeaders } from "better-auth/node";
 import { Op } from "sequelize";
-import { User, RefreshToken, sequelize } from "../models/index.js";
-import { hashPassword, comparePassword } from "../utils/password.js";
+import { User, Account } from "../models/index.js";
+import { auth } from "../config/auth.js";
 import { sendSuccess, sendError } from "../utils/api-response.js";
-import { clearRefreshCookie } from "../utils/cookie.js";
 
 export async function updateMe(req, res, next) {
   try {
@@ -38,29 +38,41 @@ export async function updateMe(req, res, next) {
 export async function changePassword(req, res, next) {
   try {
     const { current_password, new_password } = req.body;
-    const user = await User.findByPk(req.user.id);
-    const valid = await comparePassword(current_password, user.password);
-    if (!valid) {
-      return sendError(res, {
-        status: 401,
-        code: "UNAUTHORIZED",
-        message: "Current password is incorrect",
-      });
-    }
-
-    const newHash = await hashPassword(new_password);
-    await sequelize.transaction(async (transaction) => {
-      await user.update({ password: newHash }, { transaction });
-      await RefreshToken.update(
-        { revoked_at: new Date() },
-        {
-          where: { user_id: user.id, revoked_at: { [Op.is]: null } },
-          transaction,
-        }
-      );
+    const credential = await Account.findOne({
+      where: { user_id: req.user.id, provider_id: "credential" },
     });
+    const headers = fromNodeHeaders(req.headers);
 
-    clearRefreshCookie(res);
+    if (!credential?.password) {
+      await auth.api.setPassword({ headers, body: { newPassword: new_password } });
+    } else {
+      if (!current_password) {
+        return sendError(res, {
+          status: 401,
+          code: "UNAUTHORIZED",
+          message: "Current password is incorrect",
+        });
+      }
+      try {
+        await auth.api.changePassword({
+          headers,
+          body: {
+            currentPassword: current_password,
+            newPassword: new_password,
+            revokeOtherSessions: true,
+          },
+        });
+      } catch (error) {
+        if (error?.body?.code === "INVALID_PASSWORD" || error?.code === "INVALID_PASSWORD") {
+          return sendError(res, {
+            status: 401,
+            code: "UNAUTHORIZED",
+            message: "Current password is incorrect",
+          });
+        }
+        throw error;
+      }
+    }
 
     return sendSuccess(res, {
       status: 200,

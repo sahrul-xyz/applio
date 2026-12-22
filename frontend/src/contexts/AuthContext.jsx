@@ -1,8 +1,14 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { authService } from '../services/auth.service.js'
-import { refreshAccessToken, setAccessToken } from '../services/api.js'
+import { authClient } from '../services/authClient.js'
 
 const AuthContext = createContext(null)
+
+function throwAuthError(result, fallback) {
+  if (result?.error) {
+    throw new Error(result.error.message || fallback)
+  }
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
@@ -12,15 +18,10 @@ export function AuthProvider({ children }) {
     let active = true
     async function restoreSession() {
       try {
-        const token = await refreshAccessToken()
-        if (!token) return
         const data = await authService.me()
         if (active) setUser(data.data)
       } catch {
-        if (active) {
-          setAccessToken(null)
-          setUser(null)
-        }
+        if (active) setUser(null)
       } finally {
         if (active) setReady(true)
       }
@@ -32,23 +33,43 @@ export function AuthProvider({ children }) {
   }, [])
 
   async function login(credentials) {
-    const data = await authService.login(credentials)
-    setAccessToken(data.data.accessToken)
-    setUser(data.data.user)
-    return data.data.user
+    const result = await authClient.signIn.email({
+      email: credentials.email,
+      password: credentials.password,
+    })
+    throwAuthError(result, 'Login gagal')
+    const data = await authService.me()
+    setUser(data.data)
+    return data.data
   }
 
   async function register(payload) {
-    return authService.register(payload)
+    const result = await authClient.signUp.email({
+      name: payload.name,
+      email: payload.email,
+      password: payload.password,
+    })
+    throwAuthError(result, 'Registrasi gagal')
+    const data = await authService.me()
+    setUser(data.data)
+    return data.data
+  }
+
+  async function loginWithGoogle() {
+    const result = await authClient.signIn.social({
+      provider: 'google',
+      callbackURL: `${window.location.origin}/dashboard`,
+      errorCallbackURL: `${window.location.origin}/login?error=google`,
+    })
+    throwAuthError(result, 'Gagal masuk dengan Google')
   }
 
   async function logout() {
     try {
-      await authService.logout()
+      await authClient.signOut()
     } catch {
       // Local session is still cleared when the network request fails.
     } finally {
-      setAccessToken(null)
       setUser(null)
     }
   }
@@ -60,7 +81,7 @@ export function AuthProvider({ children }) {
   }
 
   const value = useMemo(
-    () => ({ user, ready, login, register, logout, refreshUser, setUser }),
+    () => ({ user, ready, login, register, loginWithGoogle, logout, refreshUser, setUser }),
     [user, ready],
   )
 

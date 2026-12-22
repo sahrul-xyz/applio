@@ -36,6 +36,12 @@ Server berjalan di `http://localhost:5000`. Cek kesehatan:
 GET http://localhost:5000/api/v1/health
 ```
 
+Auth memakai Better Auth (email/password + Google). Isi `BETTER_AUTH_SECRET` dan `BETTER_AUTH_URL` di `.env`. Untuk login Google, daftarkan redirect URI berikut di Google Cloud Console (selain URI callback integrasi Calendar):
+
+```text
+http://localhost:5000/api/v1/auth/callback/google
+```
+
 ## Menjalankan Frontend
 
 Prasyarat: backend berjalan di `http://localhost:5000`.
@@ -47,7 +53,7 @@ npm install
 npm run dev
 ```
 
-Frontend berjalan di `http://localhost:5173`. Buka lewat `http://localhost:5173` (bukan `127.0.0.1`) agar cookie refresh dan CORS backend cocok.
+Frontend berjalan di `http://localhost:5173`. Buka lewat `http://localhost:5173` (bukan `127.0.0.1`) agar cookie sesi dan CORS backend cocok.
 
 ## Menjalankan Test
 

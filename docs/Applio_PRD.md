@@ -71,7 +71,7 @@
 | Backend | Node.js + Express.js |
 | Database | MySQL |
 | ORM / Driver | Sequelize + mysql2 |
-| Auth | JWT (access + refresh) |
+| Auth | Better Auth (session cookie + Google OAuth) |
 | Password Hashing | bcrypt |
 | Validation | Zod |
 | API Testing | Postman |
@@ -93,10 +93,10 @@ Sequelize mengelola model/relasi/query; `mysql2` adalah driver MySQL. Keduanya d
 **Production checklist:**
 
 - URL API production di env frontend; CORS backend hanya origin frontend + `credentials: true`.
-- Cookie refresh production: `refreshToken`, `HttpOnly`, `Secure`, `SameSite=None`, `Path=/api/v1/auth`.
-- Endpoint `POST /auth/refresh` dan `POST /auth/logout` wajib cek header `Origin` (allowlist) dan `X-Requested-With: XMLHttpRequest`.
-- Simpan DB credentials, JWT secrets, Google OAuth client secret, dan `GOOGLE_TOKEN_ENCRYPTION_KEY` di env Railway.
-- Google OAuth redirect URI production mengarah ke callback backend; gunakan HTTPS untuk frontend, API, dan callback.
+- Cookie sesi production: `better-auth.session_token` (`__Secure-` prefix), `HttpOnly`, `Secure`, `SameSite=None`, `Path=/`.
+- Better Auth memeriksa `Origin` terhadap `trustedOrigins`; frontend mengirim `credentials: "include"`.
+- Simpan DB credentials, `BETTER_AUTH_SECRET`, Google OAuth client secret, dan `GOOGLE_TOKEN_ENCRYPTION_KEY` di env Railway.
+- Google OAuth redirect URI production: `${BETTER_AUTH_URL}/api/v1/auth/callback/google` untuk login dan `${GOOGLE_REDIRECT_URI}` untuk integrasi Calendar; gunakan HTTPS untuk frontend, API, dan callback.
 - Jalankan Sequelize migrations saat rilis; jangan gunakan `sync({ alter: true })` di production.
 - Siapkan backup database dan verifikasi prosedur pemulihan; periksa batas resource/biaya/kebijakan hosting.
 
@@ -130,7 +130,7 @@ Integrasi job portal otomatis (LinkedIn/JobStreet/Indeed), AI job recommendation
 
 Hanya satu role: `User`. Pengguna dapat register/login, mengelola dashboard, applications, interviews, notes, dan melihat status history miliknya. Akses data pengguna lain ditolak.
 
-Setiap resource wajib memiliki ownership yang diverifikasi backend. Identitas pengguna berasal dari access token terverifikasi; `user_id` dari request body/query tidak pernah dipercaya.
+Setiap resource wajib memiliki ownership yang diverifikasi backend. Identitas pengguna berasal dari session Better Auth yang terverifikasi; `user_id` dari request body/query tidak pernah dipercaya.
 
 ---
 
@@ -138,20 +138,20 @@ Setiap resource wajib memiliki ownership yang diverifikasi backend. Identitas pe
 
 ### FR-01 — Authentication
 
-- Register dengan `name`, `email`, `password`; email unik dan lowercase; password di-hash bcrypt.
-- Login menerbitkan JWT access token dan JWT refresh token (`JWT_REFRESH_SECRET`).
-- Refresh token dikirim via cookie HttpOnly `refreshToken` (`HttpOnly`, `Secure` di production, `SameSite=None`, `Path=/api/v1/auth`); hash SHA-256 tersimpan di `refresh_tokens`.
-- Refresh merotasi token: token lama `revoked_at = NOW()`, token baru diterbitkan.
-- Logout mencukupkan refresh cookie + CSRF check (JWT opsional), mencabut token, menghapus cookie (`204`).
-- Endpoint privat dilindungi authentication middleware.
-- Endpoint refresh/logout wajib header `Origin` valid + `X-Requested-With: XMLHttpRequest`.
+- Auth memakai Better Auth di `/api/v1/auth`; sesi disimpan di tabel `sessions` dan dikirim via cookie HttpOnly (`better-auth.session_token`, `Secure` di production, `SameSite=None`).
+- Register/login email-password memakai Better Auth (`sign-up/email`, `sign-in/email`); email unik dan lowercase; password di-hash bcrypt dan disimpan di `accounts` (provider `credential`).
+- Login/daftar dengan Google memakai Better Auth social provider (`sign-in/social` → callback `/api/v1/auth/callback/google`), scope `openid email https://www.googleapis.com/auth/calendar.events`, `access_type=offline`, `prompt=consent`.
+- Akun Google baru otomatis dibuat; akun dengan email sama otomatis ditautkan; login Google otomatis menghubungkan Google Calendar (refresh token dienkripsi ke `google_calendar_connections`, token provider di `accounts` dikosongkan).
+- Logout menghapus sesi dan cookie.
+- Endpoint privat dilindungi middleware session Better Auth; plugin bearer menerima `Authorization: Bearer <session-token>` untuk klien non-browser/test.
+- Frontend memakai Better Auth React client dengan `credentials: "include"`.
 
 | Field | Validasi |
 |---|---|
 | `name` | Wajib, 1–100 karakter setelah trim |
 | `email` | Wajib, email valid, max 150, lowercase, unik |
 | `password` | Wajib, min 8, max 72 karakter (bcrypt) |
-| `current_password` | Wajib saat ganti password, harus cocok |
+| `current_password` | Wajib saat ganti password (akun berpassword), harus cocok |
 | `new_password` | Wajib, min 8, max 72, berbeda dari password lama |
 
 ### FR-02 — Dashboard
@@ -220,7 +220,7 @@ CRUD interview milik lamaran pengguna.
 
 - Hubungkan/putuskan akun Google lewat OAuth 2.0. Scope minimum: `openid`, `email`, `https://www.googleapis.com/auth/calendar.events`.
 - Satu akun Google (`google_subject` UNIQUE) hanya boleh terhubung ke satu pengguna Applio.
-- `GET /integrations/google-calendar/connect` (JWT) mengembalikan `200 { "authorization_url": "..." }`; frontend navigasi top-level ke URL tersebut.
+- `GET /integrations/google-calendar/connect` (Session) mengembalikan `200 { "authorization_url": "..." }`; frontend navigasi top-level ke URL tersebut.
 - OAuth `state` acak: hash SHA-256 disimpan di `oauth_states` (`user_id`, `expires_at` 10 menit, `used_at`), single-use. State tidak valid/kedaluwarsa/sudah dipakai → `400`, tanpa menyimpan koneksi.
 - Callback menukar code server-to-server, mengenkripsi refresh token dengan `GOOGLE_TOKEN_ENCRYPTION_KEY` (bukan JWT secret), menyimpan koneksi ke `google_calendar_connections`. `google_subject` milik pengguna lain → `409`. Reconnect dengan akun Google berbeda → reset `google_event_id = NULL` dan `calendar_sync_status = not_connected` untuk seluruh interview pengguna; event di akun lama dibiarkan.
 - Create interview dengan Google `connected` → buat event di primary calendar (`summary`: `Interview – {company_name} – {job_position}`; `description`: tipe + catatan + meeting URL; `location`; `start`/`end` dengan `timezone`; reminder popup **1.440 menit**).
@@ -251,7 +251,7 @@ CRUD catatan per lamaran milik pengguna. `content` wajib, tidak boleh kosong/whi
 
 - `GET /auth/me` melihat profil sendiri.
 - `PUT /users/me` mengubah `name` dan `email` (email tetap unik).
-- `PATCH /users/me/password` memverifikasi `current_password`, menyimpan hash `new_password`, lalu mencabut seluruh refresh token pengguna dan menghapus cookie (login ulang).
+- `PATCH /users/me/password` memverifikasi `current_password` (jika punya password), menyimpan `new_password` lewat Better Auth, lalu sesi dicabut dan pengguna login ulang. Akun buatan Google dapat mengatur password pertama kali tanpa `current_password`.
 - Respons tidak pernah menyertakan password atau token rahasia.
 
 ---
@@ -264,7 +264,7 @@ CRUD catatan per lamaran milik pengguna. `content` wajib, tidak boleh kosong/whi
 - BR-02, BR-13: Pengguna hanya mengakses/mengubah/menghapus data miliknya; resource pengguna lain → `404`.
 - BR-30: Satu `google_subject` hanya untuk satu pengguna Applio.
 - BR-31: OAuth state disimpan hashed di `oauth_states`, berlaku max 10 menit, single-use.
-- BR-33: Request dengan refresh cookie (refresh/logout) wajib lolos pengecekan Origin + `X-Requested-With`.
+- BR-33: Request Better Auth wajib berasal dari `trustedOrigins` yang diizinkan.
 - BR-35: Error response menyertakan kode error machine-readable.
 
 **Applications & status**
@@ -308,11 +308,11 @@ MVP memakai hard delete + `ON DELETE CASCADE`. Menghapus lamaran menghapus `appl
 
 ## 8. Data Model (Ringkasan)
 
-Delapan tabel: `users`, `refresh_tokens`, `applications`, `application_status_history`, `interviews`, `notes`, `google_calendar_connections`, `oauth_states`.
+Sepuluh tabel: `users`, `accounts`, `sessions`, `verifications`, `applications`, `application_status_history`, `interviews`, `notes`, `google_calendar_connections`, `oauth_states`.
 
 Relasi utama:
 
-- `users` 1—N `applications`, 1—N `refresh_tokens`, 1—N `oauth_states`, 1—0..1 `google_calendar_connections`.
+- `users` 1—N `accounts`, 1—N `sessions`, 1—N `applications`, 1—N `oauth_states`, 1—0..1 `google_calendar_connections`.
 - `applications` 1—N `application_status_history`, 1—N `interviews`, 1—N `notes`.
 - `google_calendar_connections.google_subject` dan `user_id` UNIQUE; `interviews.google_event_id` UNIQUE nullable; `oauth_states.state_hash` UNIQUE.
 
@@ -328,18 +328,18 @@ Spesifikasi lengkap tabel, ERD, index, constraint, transaksi, dan asosiasi Seque
 
 | Jenis | Aturan |
 |---|---|
-| JWT access token | `Authorization: Bearer <token>` untuk endpoint privat |
-| Refresh token | JWT di cookie `refreshToken` (`HttpOnly`, `Secure`, `SameSite=None`, `Path=/api/v1/auth`); rotasi saat refresh |
-| Endpoint cookie-only | `POST /auth/refresh`, `POST /auth/logout` (wajib CSRF check; logout menerima JWT opsional) |
-| Publik | `POST /auth/register`, `POST /auth/login`, `GET /integrations/google-calendar/callback` (state), `GET /api/docs` |
+| Session cookie | `better-auth.session_token` (`HttpOnly`, `Secure` di production/`none`, `SameSite=None`, `Path=/`); otomatis dikirim browser |
+| Bearer (test/klien) | `Authorization: Bearer <session-token>` via plugin bearer Better Auth |
+| Publik | `POST /auth/sign-up/email`, `POST /auth/sign-in/email`, `GET /auth/sign-in/social`, `GET /auth/callback/google`, `GET /integrations/google-calendar/callback` (state), `GET /api/docs` |
 
 | Method | Endpoint | Deskripsi |
 |---|---|---|
-| POST | `/auth/register` | Register |
-| POST | `/auth/login` | Login |
-| POST | `/auth/refresh` | Refresh + rotasi token |
-| POST | `/auth/logout` | Logout/cabut refresh token |
-| GET | `/auth/me` | Profil saat ini |
+| POST | `/auth/sign-up/email` | Register (Better Auth) |
+| POST | `/auth/sign-in/email` | Login email/password |
+| GET | `/auth/sign-in/social` | Mulai login Google |
+| GET | `/auth/callback/google` | Callback Google + auto-connect Calendar |
+| POST | `/auth/sign-out` | Logout |
+| GET | `/auth/me` | Profil saat ini + `has_password` |
 | PUT | `/users/me` | Ubah name/email |
 | PATCH | `/users/me/password` | Ganti password |
 | GET, POST | `/applications` | List (search/filter/sort/pagination) / buat |
@@ -498,7 +498,7 @@ applio/
 
 Layered monolith: Routes → Middleware (auth, CSRF, validation, rate limit) → Controller → Service → Sequelize Model → MySQL; error handler mengembalikan response standar. Modul per domain: auth, user, application, interview, note, google-calendar, dashboard, masing-masing dengan controller, service, route, validator. Gunakan Zod untuk validasi dan transaksi database untuk operasi atomik.
 
-**Dependencies:** express, sequelize, mysql2, jsonwebtoken, bcrypt, cookie-parser, cors, helmet, express-rate-limit, zod, dotenv, swagger-ui-express, yamljs. Dev: nodemon, sequelize-cli.
+**Dependencies:** express, sequelize, mysql2, better-auth, bcrypt, cors, helmet, zod, dotenv, swagger-ui-express, yamljs. Dev: nodemon, sequelize-cli.
 
 **Environment variables (`.env`, jangan di-commit; sediakan `.env.example`):**
 
@@ -512,13 +512,11 @@ DB_NAME=applio_db
 DB_USER=root
 DB_PASSWORD=
 
-JWT_ACCESS_SECRET=replace_with_secure_random_secret
-JWT_REFRESH_SECRET=replace_with_another_secure_random_secret
-JWT_ACCESS_EXPIRES_IN=15m
-JWT_REFRESH_EXPIRES_IN=7d
-
 CLIENT_URL=http://localhost:5173
 COOKIE_SAME_SITE=none
+
+BETTER_AUTH_SECRET=replace_with_secure_random_secret
+BETTER_AUTH_URL=http://localhost:5000
 
 GOOGLE_CLIENT_ID=your_google_oauth_client_id
 GOOGLE_CLIENT_SECRET=your_google_oauth_client_secret
@@ -534,7 +532,7 @@ GOOGLE_TOKEN_ENCRYPTION_KEY=use_a_dedicated_32_byte_secret
 
 **Dashboard components:** sidebar, header dengan info user, statistics cards, status distribution chart, recent applications table, upcoming interviews, quick action tambah lamaran.
 
-**UI:** terapkan design system `docs/Design.md` (§2 PRD): token warna/tipografi/spacing/radius/shadow, komponen pill button, card, input, layout responsif, aksesibilitas (kontras, focus indicator, touch target 44px, status tidak hanya warna). Frontend mengirim cookie credentials (`credentials: 'include'`) dan header `X-Requested-With: XMLHttpRequest` untuk refresh/logout.
+**UI:** terapkan design system `docs/Design.md` (§2 PRD): token warna/tipografi/spacing/radius/shadow, komponen pill button, card, input, layout responsif, aksesibilitas (kontras, focus indicator, touch target 44px, status tidak hanya warna). Frontend mengirim cookie credentials (otomatis via Better Auth client) dan header `X-Requested-With: XMLHttpRequest`.
 
 ---
 
@@ -543,7 +541,7 @@ GOOGLE_TOKEN_ENCRYPTION_KEY=use_a_dedicated_32_byte_secret
 | ID | Requirement | Deskripsi |
 |---|---|---|
 | NFR-01 | Security | Password di-hash bcrypt |
-| NFR-02 | Security | Endpoint privat dilindungi JWT |
+| NFR-02 | Security | Endpoint privat dilindungi session Better Auth |
 | NFR-03 | Security | Validasi ownership setiap resource |
 | NFR-04 | Performance | Pagination untuk collection endpoints |
 | NFR-05 | Maintainability | Layered architecture |
@@ -553,7 +551,7 @@ GOOGLE_TOKEN_ENCRYPTION_KEY=use_a_dedicated_32_byte_secret
 | NFR-09 | Usability | Responsive desktop dan mobile |
 | NFR-10 | Data Integrity | Foreign key dan constraint database |
 
-**Keamanan tambahan:** validasi input di backend; parameterized query via Sequelize; CORS allowlist + credentials; Helmet; rate limiting pada endpoint auth; jangan kirim password hash/refresh token ke frontend; HTTPS di production; encrypt Google refresh token di backend; validasi OAuth state dan redirect URI; scope Google minimum; sediakan disconnect/revoke dan tangani token dicabut; jangan log authorization code/access token/refresh token; cookie HttpOnly untuk refresh token; hindari access token jangka panjang di localStorage; pengecekan Origin + `X-Requested-With` untuk endpoint yang memakai refresh cookie.
+**Keamanan tambahan:** validasi input di backend; parameterized query via Sequelize; CORS allowlist + credentials; Helmet; rate limiting pada endpoint auth; jangan kirim password hash/token provider ke frontend; HTTPS di production; encrypt Google refresh token di backend; validasi OAuth state dan redirect URI; scope Google minimum; sediakan disconnect/revoke dan tangani token dicabut; jangan log authorization code/access token/refresh token; cookie sesi HttpOnly; tidak menyimpan token di localStorage; pengecekan Origin oleh Better Auth.
 
 ---
 
@@ -575,7 +573,7 @@ Pengujian menggunakan Postman untuk eksplorasi manual dan **Vitest + Supertest**
 
 1. **Project initialization:** setup React+Vite, Express, MySQL, Sequelize, struktur project, test koneksi DB.
 2. **Database engineering:** delapan tabel, foreign key, models, migrations, seeders.
-3. **Authentication & profile:** register, login, JWT access/refresh, middleware, logout cookie, update profil, ganti password.
+3. **Authentication & profile:** register/login email, login Google + auto-connect Calendar, session middleware, logout, update profil, ganti/atur password.
 4. **Application management:** CRUD, search, filter, pagination, sorting, authorization.
 5. **Supporting features:** status management, status history, interview, notes.
 6. **Dashboard API:** summary, status distribution, upcoming interviews, query agregasi.
@@ -588,7 +586,7 @@ Pengujian menggunakan Postman untuk eksplorasi manual dan **Vitest + Supertest**
 ## 15. Acceptance Criteria
 
 - [ ] Register, login, logout (termasuk logout dengan refresh cookie saat access token expired).
-- [ ] JWT mengakses endpoint privat; refresh token diperbarui dan dicabut.
+- [ ] Session Better Auth mengakses endpoint privat; login Google membuat/menautkan akun dan menghubungkan Calendar; logout mencabut sesi.
 - [ ] Profil dapat dilihat/diubah dan password dapat diganti.
 - [ ] Refresh/logout menolak request tanpa Origin/header CSRF valid; cookie production memakai `HttpOnly`, `Secure`, `SameSite=None`, `Path=/api/v1/auth`.
 - [ ] Pengguna tidak dapat mengakses data pengguna lain.
@@ -611,7 +609,7 @@ Pengujian menggunakan Postman untuk eksplorasi manual dan **Vitest + Supertest**
 
 ## 16. Learning Objectives
 
-RESTful API, Express.js routing/middleware/controller, Sequelize models/associations/migrations, MySQL relationships/index/constraint, JWT & refresh token, ownership authorization, Zod validation, filtering/sorting/pagination, transaksi atomik, OpenAPI/Swagger, Postman testing. ORM tidak menggantikan pemahaman SQL (JOIN, GROUP BY, COUNT, WHERE, indexing, transaction).
+RESTful API, Express.js routing/middleware/controller, Sequelize models/associations/migrations, MySQL relationships/index/constraint, Better Auth session cookie + Google OAuth, ownership authorization, Zod validation, filtering/sorting/pagination, transaksi atomik, OpenAPI/Swagger, Postman testing. ORM tidak menggantikan pemahaman SQL (JOIN, GROUP BY, COUNT, WHERE, indexing, transaction).
 
 ---
 
@@ -619,7 +617,7 @@ RESTful API, Express.js routing/middleware/controller, Sequelize models/associat
 
 - **ORM:** Sequelize + `mysql2`; raw query (`sequelize.query`) boleh untuk agregasi kompleks.
 - **Backend:** satu Express monolith modular per domain; tanpa microservices.
-- **Auth:** access token JWT pendek + refresh token JWT yang dapat dicabut, hash SHA-256 di DB, cookie `SameSite=None; Secure` + CSRF check; OAuth state single-use di `oauth_states`.
+- **Auth:** Better Auth session cookie HttpOnly + Google OAuth (account linking + auto-connect Calendar), OAuth state single-use di `oauth_states`.
 - **Deletion:** hard delete + cascade; soft delete dipertimbangkan nanti.
 - **Simplicity:** tanpa Redis, message broker, atau orkestrasi kompleks di MVP.
 
@@ -636,7 +634,7 @@ RESTful API, Express.js routing/middleware/controller, Sequelize models/associat
 | Frontend | React.js + Vite + Tailwind CSS |
 | Backend | Node.js + Express.js |
 | Database / ORM / Driver | MySQL / Sequelize / mysql2 |
-| Authentication | JWT access + JWT refresh (cookie HttpOnly) |
+| Authentication | Better Auth session cookie + Google OAuth |
 | Password Hashing / Validation | bcrypt / Zod |
 | API Testing / Docs | Postman + Vitest/Supertest / Swagger OpenAPI di `/api/docs` |
 | Calendar | Google Calendar, one-way sync, reminder 1,440 menit, OAuth 2.0 |

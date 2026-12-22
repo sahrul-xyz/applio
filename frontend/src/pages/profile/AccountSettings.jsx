@@ -22,6 +22,7 @@ function mapFieldErrors(err) {
 export default function AccountSettings() {
   const { user, setUser, logout } = useAuth()
   const navigate = useNavigate()
+  const hasPassword = user?.has_password !== false
   const [profileForm, setProfileForm] = useState({ name: user?.name ?? '', email: user?.email ?? '' })
   const [profileErrors, setProfileErrors] = useState({})
   const [profileError, setProfileError] = useState('')
@@ -64,13 +65,21 @@ export default function AccountSettings() {
     }
     setSavingPassword(true)
     try {
-      await authService.changePassword({
-        current_password: passwordForm.current_password,
-        new_password: passwordForm.new_password,
-      })
+      await authService.changePassword(
+        hasPassword
+          ? {
+              current_password: passwordForm.current_password,
+              new_password: passwordForm.new_password,
+            }
+          : { new_password: passwordForm.new_password },
+      )
       navigate('/login', {
         replace: true,
-        state: { notice: 'Password berhasil diubah. Silakan login kembali.' },
+        state: {
+          notice: hasPassword
+            ? 'Password berhasil diubah. Silakan login kembali.'
+            : 'Password berhasil diatur. Silakan login kembali.',
+        },
       })
       await logout()
     } catch (err) {
@@ -126,19 +135,23 @@ export default function AccountSettings() {
               <h2 className={cardTitleClass}>Keamanan Akun</h2>
             </div>
             <p className="mb-4 text-sm text-muted">
-              Setelah password diganti, semua sesi dicabut dan kamu perlu login ulang.
+              {hasPassword
+                ? 'Setelah password diganti, semua sesi dicabut dan kamu perlu login ulang.'
+                : 'Akun ini masuk lewat Google. Atur password agar bisa login lewat email juga.'}
             </p>
             <form onSubmit={handlePasswordSubmit} className="flex flex-1 flex-col gap-4" noValidate>
               {passwordError && <Alert variant="error">{passwordError}</Alert>}
-              <Input
-                label="Password saat ini *"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={passwordForm.current_password}
-                error={passwordErrors.current_password}
-                onChange={(event) => setPasswordForm({ ...passwordForm, current_password: event.target.value })}
-              />
+              {hasPassword && (
+                <Input
+                  label="Password saat ini *"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={passwordForm.current_password}
+                  error={passwordErrors.current_password}
+                  onChange={(event) => setPasswordForm({ ...passwordForm, current_password: event.target.value })}
+                />
+              )}
               <Input
                 label="Password baru *"
                 type="password"
@@ -160,7 +173,9 @@ export default function AccountSettings() {
                 onChange={(event) => setPasswordForm({ ...passwordForm, confirm_password: event.target.value })}
               />
               <div className="mt-auto pt-2">
-                <Button type="submit" loading={savingPassword}>Ganti Password</Button>
+                <Button type="submit" loading={savingPassword}>
+                  {hasPassword ? 'Ganti Password' : 'Atur Password'}
+                </Button>
               </div>
             </form>
           </Card>

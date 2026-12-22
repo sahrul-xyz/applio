@@ -25,4 +25,7 @@ export const interviewService = {
   remove(id) {
     return apiRequest(`/interviews/${id}`, { method: 'DELETE' })
   },
+  syncCalendar(id) {
+    return apiRequest(`/interviews/${id}/calendar-sync`, { method: 'POST' })
+  },
 }
