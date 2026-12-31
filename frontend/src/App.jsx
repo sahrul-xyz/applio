@@ -16,6 +16,7 @@ import Analytics from './pages/analytics/Analytics.jsx'
 import Profile from './pages/profile/Profile.jsx'
 import AccountSettings from './pages/profile/AccountSettings.jsx'
 import CalendarSettings from './pages/settings/CalendarSettings.jsx'
+import { PrivacyPage, TermsPage, WelcomePage } from './pages/legal/InfoPages.jsx'
 
 export default function App() {
   return (
@@ -25,6 +26,9 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/welcome" element={<WelcomePage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/terms" element={<TermsPage />} />
             <Route element={<ProtectedRoute />}>
               <Route element={<AppLayout />}>
                 <Route index element={<Navigate to="/dashboard" replace />} />
