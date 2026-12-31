@@ -7,6 +7,11 @@ const TONES = {
   neutral: 'bg-[#dfe5f7]/85 text-[#2f3d70]',
   accent: 'border border-white/60 bg-[#e2e1ff]/90 text-[#3936ad]',
   muted: 'border border-white/70 bg-white/45 text-muted',
+  statusWishlist: 'bg-[#e8dcff] text-[#7050e0]',
+  statusApplied: 'bg-[#d9ecff] text-[#2f80d8]',
+  statusInterview: 'bg-[#fff1c7] text-[#e4a008]',
+  statusOffered: 'bg-[#dbf3e2] text-[#2e9d4f]',
+  statusRejected: 'bg-[#ffe0e7] text-[#ef476f]',
 }
 
 export default function Badge({ children, tone, className = '' }) {

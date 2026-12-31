@@ -12,9 +12,9 @@ export const SORT_FIELDS = [
 ]
 
 export const STATUS_TONE = {
-  Wishlist: 'neutral',
-  Applied: 'soft',
-  Interview: 'primary',
-  Offered: 'accent',
-  Rejected: 'muted',
+  Wishlist: 'statusWishlist',
+  Applied: 'statusApplied',
+  Interview: 'statusInterview',
+  Offered: 'statusOffered',
+  Rejected: 'statusRejected',
 }
