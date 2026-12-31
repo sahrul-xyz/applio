@@ -16,6 +16,7 @@ const pool = createPool({
   database: config.database,
   timezone: "Z",
   waitForConnections: true,
+  allowPublicKeyRetrieval: true,
 });
 
 const secureCookies = env.nodeEnv === "production" || env.cookieSameSite === "none";

@@ -10,6 +10,9 @@ const common = {
   host: process.env.DB_HOST || "localhost",
   port: Number(process.env.DB_PORT) || 3306,
   dialect: "mysql",
+  dialectOptions: {
+    allowPublicKeyRetrieval: true,
+  },
   timezone: "+00:00",
   logging: false,
   define: {
